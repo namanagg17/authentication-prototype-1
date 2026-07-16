@@ -16,3 +16,6 @@ idp/keys/
 
 # Build artifacts
 dist/
+
+#keys 
+certs/

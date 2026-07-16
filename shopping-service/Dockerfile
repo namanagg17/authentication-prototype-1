@@ -2,11 +2,14 @@ FROM node:22-alpine
 
 WORKDIR /app
 
-COPY package*.json ./
+COPY shared-auth /shared-auth
+RUN cd /shared-auth && npm ci --omit=dev
+
+COPY shopping-service/package*.json ./
 
 RUN npm ci --omit=dev
 
-COPY . .
+COPY shopping-service .
 
 EXPOSE 3001
 

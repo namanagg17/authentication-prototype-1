@@ -1,3 +1,15 @@
+/**
+ * ==========================================================
+ * Database Initialization & Schema Migrations
+ * ----------------------------------------------------------
+ * Responsibilities:
+ *   - Verifies target database existence (`unified_auth_db`) and creates it.
+ *   - Establishes connection pools for transaction-safe operations.
+ *   - Creates relational tables: `users`, `sessions`, and `auth_codes`.
+ *   - Applies migrations to schema tables as project milestones evolve.
+ *   - Seeds development-environment users (`free` and `premium` roles).
+ * ==========================================================
+ */
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
@@ -52,7 +64,10 @@ export async function initializeDatabase() {
   try {
     console.log('Initializing tables...');
     
-    // Create users table
+    // -------------------------------------------------------------------------
+    // 1. Users Table
+    // Stores user accounts and their roles for RBAC.
+    // -------------------------------------------------------------------------
     await pool.query(`
       CREATE TABLE IF NOT EXISTS users (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -62,12 +77,84 @@ export async function initializeDatabase() {
       )
     `);
 
-    // Create sessions table
+    // -------------------------------------------------------------------------
+    // 2. Sessions Table
+    // Stores central session tracking and RTR (Refresh Token Rotation) metadata.
+    // -------------------------------------------------------------------------
     await pool.query(`
       CREATE TABLE IF NOT EXISTS sessions (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        refresh_token VARCHAR(512) NOT NULL,
+        refresh_token_hash VARCHAR(512) NOT NULL,
+        device_id VARCHAR(255),
+        user_agent TEXT,
+        ip_address VARCHAR(45),
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        last_used_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        revoked BOOLEAN DEFAULT FALSE,
+        revoked_reason VARCHAR(255),
+        
+        -- RTR (Refresh Token Rotation) Tracking Columns:
+        -- session_family_id: Links all rotated tokens generated from a single login event.
+        session_family_id UUID,
+        -- parent_id: Points to the predecessor token's session ID that generated this token.
+        parent_id UUID,
+        -- rotated_at: Timestamp when this session was rotated (null if active/never rotated).
+        rotated_at TIMESTAMP WITH TIME ZONE
+      )
+    `);
+
+    // -------------------------------------------------------------------------
+    // 3. Database Schema Migrations
+    // Keeps database schema updated across sequential project milestones.
+    // -------------------------------------------------------------------------
+    
+    // Milestone 1 Schema Migration: Rename refresh_token to refresh_token_hash
+    await pool.query(`
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sessions' AND column_name='refresh_token') THEN
+          ALTER TABLE sessions RENAME COLUMN refresh_token TO refresh_token_hash;
+        END IF;
+      END $$;
+    `);
+
+    // Milestone 2 & RTR Phase 1 Migrations: Ensure newer session metadata columns exist
+    await pool.query(`
+      ALTER TABLE sessions
+      ADD COLUMN IF NOT EXISTS device_id VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS user_agent TEXT,
+      ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45),
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      ADD COLUMN IF NOT EXISTS revoked BOOLEAN DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS revoked_reason VARCHAR(255),
+      -- RTR Columns
+      ADD COLUMN IF NOT EXISTS session_family_id UUID,
+      ADD COLUMN IF NOT EXISTS parent_id UUID,
+      ADD COLUMN IF NOT EXISTS rotated_at TIMESTAMP WITH TIME ZONE;
+    `);
+
+    // -------------------------------------------------------------------------
+    // 4. Session Lookup Index
+    // Serves query optimizer: lookup by refresh token hash (used on every api/check-session).
+    // -------------------------------------------------------------------------
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_sessions_refresh_token_hash
+      ON sessions (refresh_token_hash)
+    `);
+
+    // -------------------------------------------------------------------------
+    // 5. Auth Codes Table
+    // Stores short-lived authorization codes during OAuth Auth Code exchange.
+    // -------------------------------------------------------------------------
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS auth_codes (
+        code_hash VARCHAR(255) PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        client_id VARCHAR(255) NOT NULL,
+        redirect_uri VARCHAR(512) NOT NULL,
         expires_at TIMESTAMP WITH TIME ZONE NOT NULL
       )
     `);

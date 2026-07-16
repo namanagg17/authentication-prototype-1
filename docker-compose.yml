@@ -36,7 +36,8 @@ services:
 
   prime:
     build:
-      context: ./prime-service
+      context: .
+      dockerfile: prime-service/Dockerfile
 
     container_name: prototype1-prime
 
@@ -52,7 +53,8 @@ services:
 
   music:
     build:
-      context: ./music-service
+      context: .
+      dockerfile: music-service/Dockerfile
 
     container_name: prototype1-music
 
@@ -68,7 +70,8 @@ services:
 
   shopping:
     build:
-      context: ./shopping-service
+      context: .
+      dockerfile: shopping-service/Dockerfile
 
     container_name: prototype1-shopping
 

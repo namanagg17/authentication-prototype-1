@@ -14,7 +14,7 @@ function App() {
   const redirectUri = params.get('redirect_uri') || '';
 
   // API Base URL
-  const API_BASE = 'http://localhost:3000';
+  const API_BASE = window.location.origin;
 
   useEffect(() => {
     checkSession();
@@ -22,7 +22,9 @@ function App() {
 
   const checkSession = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/check-session?redirect_uri=${encodeURIComponent(redirectUri)}`, {
+      let queryParams = `?redirect_uri=${encodeURIComponent(redirectUri)}`;
+      if (clientId) queryParams += `&client_id=${encodeURIComponent(clientId)}`;
+      const res = await fetch(`${API_BASE}/api/check-session${queryParams}`, {
         credentials: 'include'
       });
       const data = await res.json();
@@ -52,7 +54,7 @@ function App() {
       const res = await fetch(`${API_BASE}/api/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, redirect_uri: redirectUri }),
+        body: JSON.stringify({ email, password, redirect_uri: redirectUri, client_id: clientId }),
         credentials: 'include'
       });
       

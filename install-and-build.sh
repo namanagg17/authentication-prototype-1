@@ -29,6 +29,7 @@ install_and_build() {
 }
 
 # Run for each
+install_and_build "shared-auth" false
 install_and_build "idp"
 install_and_build "shopping-service"
 install_and_build "prime-service"
