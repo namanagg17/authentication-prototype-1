@@ -27,9 +27,11 @@ const BASE_RETRY_DELAY_MS = 1000; // Linear backoff: 1s before attempt 2, 2s bef
 // Access token configuration
 const ACCESS_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
+const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+
 const ACCESS_TOKEN_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: false,
+  secure: COOKIE_SECURE,
   sameSite: 'lax',
   path: '/',
   maxAge: ACCESS_TOKEN_TTL_MS
@@ -109,6 +111,16 @@ export function createCallbackHandler({
 }) {
   return async (req, res) => {
     const { code, state } = req.query;
+    const stateCookieName = `${tokenCookieName}_state`;
+    const storedState = req.cookies[stateCookieName];
+
+    // Clear the state cookie immediately to prevent replay (Task 6)
+    res.clearCookie(stateCookieName);
+
+    if (!state || !storedState || state !== storedState) {
+      console.error(`[oauthCallback] OAuth state parameter validation failed. Returned state: ${state || 'none'}, Stored state: ${storedState || 'none'}. Possible CSRF attempt.`);
+      return res.status(400).send('OAuth state validation failed. Possible Cross-Site Request Forgery (CSRF) detected.');
+    }
 
     // F7: Authorization code is missing from the callback query string.
     // This is a logical error — retrying is not appropriate.

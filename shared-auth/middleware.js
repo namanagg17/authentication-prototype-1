@@ -12,6 +12,7 @@
  */
 import jwt from 'jsonwebtoken';
 import jwksClient from 'jwks-rsa';
+import crypto from 'crypto';
 
 export function createAuthenticateJWTMiddleware({
   tokenCookieName,
@@ -45,14 +46,34 @@ export function createAuthenticateJWTMiddleware({
   return (req, res, next) => {
     const token = req.cookies[tokenCookieName];
 
+    // Helper to send unauthorized JSON with a generated state cookie
+    const sendUnauthorized = (errorType, message, clearCookieName) => {
+      if (clearCookieName) {
+        res.clearCookie(clearCookieName);
+      }
+
+      const state = crypto.randomBytes(16).toString('hex');
+      const stateCookieName = `${tokenCookieName}_state`;
+      const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+
+      res.cookie(stateCookieName, state, {
+        httpOnly: true,
+        secure: COOKIE_SECURE,
+        sameSite: 'lax',
+        maxAge: 5 * 60 * 1000 // 5 minutes
+      });
+
+      return res.status(401).json({ 
+        error: errorType, 
+        message: message,
+        loginUrl: `${idpPublicUrl}/?client_id=${clientId}&redirect_uri=${redirectUri}&state=${state}`
+      });
+    };
+
     if (!token) {
       // F10: JWT cookie is completely absent — the user has never authenticated
       // with this service in this browser session, or the cookie was cleared.
-      return res.status(401).json({ 
-        error: 'unauthorized', 
-        message: 'Access token missing',
-        loginUrl: `${idpPublicUrl}/?client_id=${clientId}&redirect_uri=${redirectUri}`
-      });
+      return sendUnauthorized('unauthorized', 'Access token missing');
     }
 
     jwt.verify(token, getKey, {
@@ -79,23 +100,13 @@ export function createAuthenticateJWTMiddleware({
           // exp claim is in the past. Clear the stale cookie so the browser
           // is directed back to the IDP to obtain a fresh token.
           console.error('[Middleware] Access token validation failed in createAuthenticateJWTMiddleware because the token claims indicated expiration. Details: ', err.message);
-          res.clearCookie(tokenCookieName);
-          return res.status(401).json({ 
-            error: 'token_expired', 
-            message: 'Access token has expired. Please log in again.',
-            loginUrl: `${idpPublicUrl}/?client_id=${clientId}&redirect_uri=${redirectUri}`
-          });
+          return sendUnauthorized('token_expired', 'Access token has expired. Please log in again.', tokenCookieName);
         }
 
         // F11: JWT signature is invalid (tampered, wrong key, malformed).
         // Clear the cookie — this token is unrecoverable.
         console.error('[Middleware] Access token verification failed in createAuthenticateJWTMiddleware because of an invalid signature or corrupt claims. Details: ', err.message);
-        res.clearCookie(tokenCookieName);
-        return res.status(401).json({ 
-          error: 'invalid_token', 
-          message: 'Access token is invalid.',
-          loginUrl: `${idpPublicUrl}/?client_id=${clientId}&redirect_uri=${redirectUri}`
-        });
+        return sendUnauthorized('invalid_token', 'Access token is invalid.', tokenCookieName);
       }
       req.user = decoded;
       next();

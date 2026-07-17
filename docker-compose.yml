@@ -30,6 +30,7 @@ services:
       DB_PORT: 5432
       DB_USER: postgres
       DB_PASSWORD: postgres
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
     ports:
       - "3000:3000"
@@ -47,6 +48,7 @@ services:
     environment:
       IDP_INTERNAL_URL: http://idp:3000
       IDP_PUBLIC_URL: http://localhost:3000
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
     ports:
       - "3002:3002"
@@ -64,6 +66,7 @@ services:
     environment:
       IDP_INTERNAL_URL: http://idp:3000
       IDP_PUBLIC_URL: http://localhost:3000
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
     ports:
       - "3003:3003"
@@ -81,6 +84,7 @@ services:
     environment:
       IDP_INTERNAL_URL: http://idp:3000
       IDP_PUBLIC_URL: http://localhost:3000
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
     ports:
       - "3001:3001"

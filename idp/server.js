@@ -127,10 +127,12 @@ const DEVICE_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 365 days
 const ACCESS_TOKEN_TTL_SECONDS = 900; // 15 minutes (900 seconds)
 const ID_TOKEN_TTL_SECONDS = 3600; // 1 hour (3600 seconds)
 
+const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+
 // Shared options for every idp_session HttpOnly cookie write
 const IDP_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: false, // In production behind HTTPS proxy, set to true
+  secure: COOKIE_SECURE,
   sameSite: 'lax',
   path: '/',
   maxAge: SESSION_TTL_MS
@@ -139,7 +141,7 @@ const IDP_COOKIE_OPTIONS = {
 // Options for device identifier cookie
 const DEVICE_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: false,
+  secure: COOKIE_SECURE,
   sameSite: 'lax',
   path: '/',
   maxAge: DEVICE_COOKIE_TTL_MS
@@ -525,27 +527,37 @@ app.post('/oauth/token', checkDb, async (req, res) => {
     return res.status(400).json({ error: 'invalid_request', error_description: 'Code, client_id, and redirect_uri are required' });
   }
 
+  const client = await dbPool.connect();
   try {
+    await client.query('BEGIN');
     const codeHash = hashToken(code);
-    const result = await dbPool.query(
+
+    // Retrieve and lock the code row to prevent race conditions
+    const result = await client.query(
       `SELECT ac.user_id, u.email, u.role, ac.expires_at, ac.client_id, ac.redirect_uri
        FROM auth_codes ac
        JOIN users u ON ac.user_id = u.id
-       WHERE ac.code_hash = $1`,
+       WHERE ac.code_hash = $1
+       FOR UPDATE OF ac`,
       [codeHash]
     );
 
     if (result.rowCount === 0) {
+      await client.query('ROLLBACK');
       return res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid or expired authorization code' });
     }
-    
-    // Single-use code verification
-    await dbPool.query('DELETE FROM auth_codes WHERE code_hash = $1', [codeHash]);
 
     const codeData = result.rows[0];
+
+    // Validate code parameters BEFORE deletion
     if (new Date(codeData.expires_at) < new Date() || codeData.client_id !== client_id || codeData.redirect_uri !== redirect_uri) {
+      await client.query('ROLLBACK');
       return res.status(400).json({ error: 'invalid_grant', error_description: 'Authorization code expired or mismatched client' });
     }
+
+    // Success: Consume code (single-use enforcement)
+    await client.query('DELETE FROM auth_codes WHERE code_hash = $1', [codeHash]);
+    await client.query('COMMIT');
 
     const payload = {
       sub: codeData.user_id,
@@ -569,8 +581,11 @@ app.post('/oauth/token', checkDb, async (req, res) => {
       expires_in: ACCESS_TOKEN_TTL_SECONDS
     });
   } catch (err) {
-    console.error('[OAuth2] Authorization code exchange failed in POST /oauth/token route handler. Possible cause: failed to verify/delete the authorization code from the PostgreSQL table or key signing crash. Details: ', err);
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    console.error('[OAuth2] Authorization code exchange failed in POST /oauth/token route handler. Details: ', err);
     res.status(500).json({ error: 'server_error', message: 'Internal server error' });
+  } finally {
+    client.release();
   }
 });
 
@@ -623,9 +638,10 @@ app.get('/api/me', checkDb, async (req, res) => {
 // Revokes the entire session family, not just the current token.
 // This ensures every rotated token in the lineage (all tabs, all prior rotations)
 // is invalidated in a single UPDATE, preventing use of any previously issued token.
-app.get('/logout', checkDb, async (req, res) => {
+app.post('/logout', checkDb, async (req, res) => {
   const { idp_session } = req.cookies;
-  const { redirect_uri, client_id } = req.query;
+  const redirect_uri = req.body.redirect_uri || req.query.redirect_uri;
+  const client_id = req.body.client_id || req.query.client_id;
 
   if (idp_session) {
     try {
@@ -663,7 +679,7 @@ app.get('/logout', checkDb, async (req, res) => {
         }
       }
     } catch (err) {
-      console.error('[Logout] Session family-wide revocation failed in GET /logout route handler. Possible cause: database connection error or update query execution failure. Details: ', err.message);
+      console.error('[Logout] Session family-wide revocation failed in POST /logout route handler. Possible cause: database connection error or update query execution failure. Details: ', err.message);
     }
   }
 
@@ -675,6 +691,7 @@ app.get('/logout', checkDb, async (req, res) => {
 
   res.json({ message: 'Logged out successfully' });
 });
+
 
 // Serve frontend build files in production mode
 const distPath = path.join(__dirname, 'frontend/dist');

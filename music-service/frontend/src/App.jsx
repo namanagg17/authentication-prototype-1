@@ -60,7 +60,21 @@ function App() {
       });
       const data = await res.json();
       if (data.logoutUrl) {
-        window.location.href = data.logoutUrl;
+        const urlObj = new URL(data.logoutUrl);
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = `${urlObj.origin}${urlObj.pathname}`;
+
+        urlObj.searchParams.forEach((value, key) => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = key;
+          input.value = value;
+          form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
       }
     } catch (err) {
       console.error('Logout error:', err);

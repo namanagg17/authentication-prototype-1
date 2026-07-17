@@ -12,6 +12,7 @@ function App() {
   const params = new URLSearchParams(window.location.search);
   const clientId = params.get('client_id') || '';
   const redirectUri = params.get('redirect_uri') || '';
+  const state = params.get('state') || '';
 
   // API Base URL
   const API_BASE = window.location.origin;
@@ -24,6 +25,7 @@ function App() {
     try {
       let queryParams = `?redirect_uri=${encodeURIComponent(redirectUri)}`;
       if (clientId) queryParams += `&client_id=${encodeURIComponent(clientId)}`;
+      if (state) queryParams += `&state=${encodeURIComponent(state)}`;
       const res = await fetch(`${API_BASE}/api/check-session${queryParams}`, {
         credentials: 'include'
       });
@@ -34,7 +36,11 @@ function App() {
         // If there's an authorization code and redirect_uri, redirect immediately (SSO)
         if (data.code && redirectUri) {
           console.log('Active session found. Redirecting back to service with auth code...');
-          window.location.href = `${redirectUri}?code=${data.code}`;
+          let redirectUrl = `${redirectUri}?code=${data.code}`;
+          if (data.state) {
+            redirectUrl += `&state=${encodeURIComponent(data.state)}`;
+          }
+          window.location.href = redirectUrl;
           return;
         }
       }
@@ -54,7 +60,7 @@ function App() {
       const res = await fetch(`${API_BASE}/api/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, redirect_uri: redirectUri, client_id: clientId }),
+        body: JSON.stringify({ email, password, redirect_uri: redirectUri, client_id: clientId, state }),
         credentials: 'include'
       });
       
@@ -66,7 +72,11 @@ function App() {
       // Successful login
       setUser(data.user);
       if (data.code && redirectUri) {
-        window.location.href = `${redirectUri}?code=${data.code}`;
+        let redirectUrl = `${redirectUri}?code=${data.code}`;
+        if (data.state) {
+          redirectUrl += `&state=${encodeURIComponent(data.state)}`;
+        }
+        window.location.href = redirectUrl;
       } else {
         setLoading(false);
       }
@@ -79,7 +89,10 @@ function App() {
   const handleLogout = async () => {
     setLoading(true);
     try {
-      await fetch(`${API_BASE}/logout`, { credentials: 'include' });
+      await fetch(`${API_BASE}/logout`, { 
+        method: 'POST',
+        credentials: 'include' 
+      });
       setUser(null);
       setEmail('');
       setPassword('');
