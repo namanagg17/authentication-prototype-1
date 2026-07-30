@@ -12,7 +12,11 @@ function App() {
 
   const API_BASE = 'http://localhost:3003';
 
+  const fetchStarted = React.useRef(false);
+
   useEffect(() => {
+    if (fetchStarted.current) return;
+    fetchStarted.current = true;
     fetchProfile();
   }, []);
 

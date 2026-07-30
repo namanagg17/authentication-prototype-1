@@ -1,0 +1,32 @@
+{
+  "name": "prototype1-tests",
+  "version": "1.0.0",
+  "description": "Integration and unit tests for Prototype 1 SSO system",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-vm-modules node_modules/.bin/jest --runInBand --forceExit",
+    "test:unit": "node --experimental-vm-modules node_modules/.bin/jest --testPathPattern=unit --runInBand --forceExit",
+    "test:integration": "node --experimental-vm-modules node_modules/.bin/jest --testPathPattern=integration --runInBand --forceExit",
+    "test:watch": "node --experimental-vm-modules node_modules/.bin/jest --watch"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 30000,
+    "transform": {},
+    "testMatch": [
+      "**/__tests__/**/*.test.js",
+      "**/unit/**/*.test.js",
+      "**/integration/**/*.test.js"
+    ]
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie": "^0.6.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.11.5"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}
