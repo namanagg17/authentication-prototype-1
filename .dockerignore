@@ -1,0 +1,12 @@
+# Every image is built from the repo root, so per-service ignore files don't apply.
+.git
+.env
+**/.DS_Store
+**/*.log
+**/node_modules
+**/keys
+certs
+tests
+postman
+.postman
+CLAUDE.md

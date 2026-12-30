@@ -18,7 +18,8 @@ services:
       
   idp:
     build:
-      context: ./idp
+      context: .
+      dockerfile: idp/Dockerfile
 
     container_name: prototype1-idp
 
