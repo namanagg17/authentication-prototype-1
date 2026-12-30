@@ -115,7 +115,7 @@ Tests `createAuthenticateJWTMiddleware` using injectable `getKey` callbacks.
 | auth_codes error → process doesn't crash | Resilience guarantee |
 | Both errors → process doesn't crash | Combined failure resilience |
 
-### `integration/checkSession.test.js` (15 tests + 2 skipped RTR gap)
+### `integration/checkSession.test.js` (15 tests + 2 skipped)
 
 | Test | What it verifies |
 |---|---|
@@ -126,40 +126,27 @@ Tests `createAuthenticateJWTMiddleware` using injectable `getKey` callbacks.
 | Revoked session → cookie cleared | F3 cookie clearing |
 | Expired session → `reason: 'session_expired'` | F4 |
 | Expired session → cookie cleared | F4 cookie clearing |
-| Expired session → DB record deleted | F4 DB cleanup |
+| Expired session → marked revoked, row kept | F4 audit trail |
 | Valid session → `authenticated: true` + user data | Happy path |
-| Valid session → `last_used_at` updated | Activity tracking |
+| Valid session → token rotated within its family | RTR |
 | Invalid client_id → 400 invalid_request | F6 |
 | Invalid redirect_uri → 400 | F6 variant |
 | 2 simultaneous requests → both succeed | Multi-tab race |
 | 10 simultaneous requests → all succeed | Concurrency stress |
-| *(skipped)* RTR theft detection | Architectural gap documented |
-| *(skipped)* RTR grace period | Architectural gap documented |
+| *(skipped)* RTR theft detection | Not tested yet |
+| *(skipped)* RTR grace period | Not tested yet |
 
 ### `integration/auth.test.js` (21 tests)
 Full authentication flow + database verification.
 
-### `integration/security.test.js` (11 tests + 2 skipped)
-RBAC, CSRF gap documentation, audience isolation, SQL injection, session replay.
+### `integration/security.test.js`
+RBAC, CSRF state validation, audience isolation, SQL injection, session replay.
 
 ---
 
-## Architectural Gaps Documented by Tests
+## Known Test Gaps
 
-### 1. RTR Not Implemented
-**Location:** `integration/checkSession.test.js`, skipped tests at bottom.
-
-`/api/check-session` uses a plain `SELECT` — no `SELECT FOR UPDATE`, no `family_id`, no 15-second grace period. Token theft cannot be detected. The skipped tests document what should happen once RTR is implemented.
-
-### 2. CSRF State Validation Missing
-**Location:** `integration/security.test.js`, Suite 2.
-
-`oauthCallback.js` reads `state` from the query string but never validates it against a stored nonce. An attacker can inject their own authorization code into a victim's callback without detection. The test confirms this and logs a warning. A `.skip` test documents the correct behavior once CSRF protection is added.
-
-### 3. `createAuthCode` Typo in server.js
-**Location:** `idp/server.js` line 139.
-
-The INSERT statement uses column name `redfirect_uri` (typo) instead of `redirect_uri`. This will cause a DB error whenever `/api/check-session` tries to create an authorization code for a service. Not currently tested because the DB column was created correctly, so the insert fails at runtime rather than test-time. Flagged here for awareness.
+Refresh token rotation is implemented in `idp/services/rotationService.js`, but replay detection and the 15-second grace period don't have integration tests yet. The two skipped tests at the bottom of `integration/checkSession.test.js` mark where they belong.
 
 ---
 

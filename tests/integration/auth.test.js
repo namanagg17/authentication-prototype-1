@@ -273,6 +273,7 @@ describe('POST /oauth/token', () => {
         code: 'fake_code_that_doesnt_exist',
         client_id: 'shopping',
         redirect_uri: 'http://localhost:3001/auth/callback',
+        code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
       }),
     });
     expect(res.status).toBe(400);

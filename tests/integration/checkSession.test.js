@@ -23,7 +23,7 @@
  * failure to record the architectural gap.
  */
 
-import { createTestPool, seedUser, seedSession, cleanupAllTestData, IDP_URL, sleep } from '../helpers.js';
+import { createTestPool, seedUser, seedSession, cleanupAllTestData, hashToken, IDP_URL } from '../helpers.js';
 
 // ── HTTP helper using native fetch (Node 18+) ──────────────────────────────────
 async function checkSession(rawToken, queryParams = {}) {
@@ -139,14 +139,13 @@ describe('/api/check-session – expired session (F4)', () => {
     expect(setCookie).toContain('idp_session=;');
   });
 
-  test('deletes the expired session record from the database', async () => {
+  test('marks the expired session as revoked and keeps the row', async () => {
     await checkSession(expiredSession.rawToken);
-    await sleep(200); // allow async delete to complete
     const result = await pool.query(
-      'SELECT id FROM sessions WHERE id = $1',
+      'SELECT revoked, revoked_reason FROM sessions WHERE id = $1',
       [expiredSession.sessionId]
     );
-    expect(result.rowCount).toBe(0);
+    expect(result.rows).toEqual([{ revoked: true, revoked_reason: 'expired' }]);
   });
 });
 
@@ -174,20 +173,27 @@ describe('/api/check-session – valid session', () => {
     expect(body.user.role).toBe(testUser.role);
   });
 
-  test('updates last_used_at timestamp on successful check', async () => {
-    const before = await pool.query(
-      'SELECT last_used_at FROM sessions WHERE id = $1',
+  test('rotates the token: retires the old session and creates one child in the same family', async () => {
+    const res = await checkSession(validSession.rawToken);
+    const newToken = (res.headers.get('set-cookie') || '').match(/idp_session=([^;]+)/)?.[1];
+    expect(newToken).toBeTruthy();
+    expect(newToken).not.toBe(validSession.rawToken);
+
+    const { rows: [old] } = await pool.query(
+      'SELECT revoked, revoked_reason, session_family_id FROM sessions WHERE id = $1',
       [validSession.sessionId]
     );
-    await sleep(1100); // ensure timestamp differs by at least 1 second
-    await checkSession(validSession.rawToken);
-    const after = await pool.query(
-      'SELECT last_used_at FROM sessions WHERE id = $1',
+    expect(old).toMatchObject({ revoked: true, revoked_reason: 'rotated' });
+
+    const { rows: children } = await pool.query(
+      'SELECT refresh_token_hash, revoked, session_family_id FROM sessions WHERE parent_id = $1',
       [validSession.sessionId]
     );
-    const beforeTime = new Date(before.rows[0].last_used_at).getTime();
-    const afterTime = new Date(after.rows[0].last_used_at).getTime();
-    expect(afterTime).toBeGreaterThan(beforeTime);
+    expect(children).toEqual([{
+      refresh_token_hash: hashToken(newToken),
+      revoked: false,
+      session_family_id: old.session_family_id,
+    }]);
   });
 });
 
