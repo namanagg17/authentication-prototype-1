@@ -9,3 +9,4 @@ keys/
 *.key
 .DS_Store
 .claude/settings.local.json
+conformance/results/

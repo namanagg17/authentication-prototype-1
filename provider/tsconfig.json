@@ -13,6 +13,6 @@
     "allowJs": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "eslint.config.js", "vitest.config.ts"],
+  "include": ["src", "tests", "conformance", "eslint.config.js", "vitest.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

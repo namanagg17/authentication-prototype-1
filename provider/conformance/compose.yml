@@ -1,0 +1,65 @@
+# Runs the OpenID Foundation's conformance suite against the provider, on this machine.
+# Used together with ../compose.yml. See README.md in this folder.
+x-logging: &logging
+  logging: { driver: json-file, options: { max-size: "500k", max-file: "3" } }
+
+services:
+  db:
+    ports: !override ["127.0.0.1:5433:5432"]
+
+  app:
+    ports: !override []
+    environment:
+      ISSUER: https://op.test:9443
+      TRUST_PROXY_HOPS: 1
+      # The run script stands in for Amazon SES and reads the sign-in codes.
+      EMAIL_FROM: no-reply@op.test
+      AWS_ENDPOINT_URL_SESV2: http://host.docker.internal:9444
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: unused
+      AWS_SECRET_ACCESS_KEY: unused
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  # The suite only accepts https addresses.
+  caddy:
+    image: caddy:2-alpine
+    ports: ["127.0.0.1:9443:9443"]
+    configs: [{ source: caddyfile, target: /etc/caddy/Caddyfile }]
+    networks: { default: { aliases: [op.test] } }
+    depends_on:
+      app: { condition: service_healthy }
+
+  suite-db:
+    image: mongo:6.0.13
+    <<: *logging
+
+  suite:
+    image: registry.gitlab.com/openid/conformance-suite:release-v5.3.6
+    environment:
+      BASE_URL: https://localhost.emobix.co.uk:8443
+      BASE_MTLS_URL: https://localhost.emobix.co.uk:8444
+      MONGODB_HOST: suite-db
+      SPRING_PROFILES_ACTIVE: dev
+      # Placeholders the suite needs to start. Nobody signs in to it locally.
+      OIDC_GOOGLE_CLIENTID: unused
+      OIDC_GOOGLE_SECRET: unused
+      OIDC_GITLAB_CLIENTID: unused
+      OIDC_GITLAB_SECRET: unused
+    networks: { default: { aliases: [server] } }
+    depends_on: [suite-db]
+    <<: *logging
+
+  suite-nginx:
+    image: registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.6
+    ports: ["127.0.0.1:8443:8443"]
+    networks: { default: { aliases: [localhost.emobix.co.uk] } }
+    depends_on: [suite]
+    <<: *logging
+
+configs:
+  caddyfile:
+    content: |
+      https://op.test:9443 {
+        tls internal
+        reverse_proxy app:3000
+      }
