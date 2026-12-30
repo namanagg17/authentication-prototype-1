@@ -5,6 +5,7 @@
 !tsconfig.build.json
 !src
 !migrations
+!public
 **/.DS_Store
 **/*.pem
 **/*.key

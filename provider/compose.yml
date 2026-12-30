@@ -6,6 +6,9 @@ x-app: &app
   image: oidc-provider:local
   environment:
     DATABASE_URL: postgres://oidc:${POSTGRES_PASSWORD:?Copy .env.example to .env}@db:5432/oidc
+    ISSUER: http://localhost:3000
+    SIGNING_KEYS_FILE: /keys/dev.json
+  volumes: ["signing-keys:/keys:ro"]
 
 services:
   db:
@@ -28,6 +31,13 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # Creates a development signing key once and keeps it in a volume.
+  keys:
+    <<: *app
+    user: root
+    volumes: ["signing-keys:/keys"]
+    command: ["sh", "-c", "[ -s /keys/dev.json ] || node dist/cli/generate-key.js > /keys/dev.json"]
+
   app:
     <<: *app
     ports: ["127.0.0.1:3000:3000"]
@@ -37,6 +47,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+      keys: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
       interval: 5s
@@ -45,3 +56,4 @@ services:
 
 volumes:
   db-data:
+  signing-keys:

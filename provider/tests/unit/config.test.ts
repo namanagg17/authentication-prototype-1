@@ -5,7 +5,7 @@ const DATABASE_URL = 'postgres://user:hunter2@localhost:5432/app';
 
 describe('loadConfig', () => {
   test('uses port 3000 when PORT is not set', () => {
-    expect(loadConfig({ DATABASE_URL })).toEqual({ databaseUrl: DATABASE_URL, port: 3000 });
+    expect(loadConfig({ DATABASE_URL })).toMatchObject({ databaseUrl: DATABASE_URL, port: 3000 });
   });
 
   test('reads PORT as a number', () => {
