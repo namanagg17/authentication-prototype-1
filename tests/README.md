@@ -135,7 +135,7 @@ Tests `createAuthenticateJWTMiddleware` using injectable `getKey` callbacks.
 | 2 simultaneous requests → both succeed | Multi-tab race |
 | 10 simultaneous requests → all succeed | Concurrency stress |
 
-### `integration/replay.test.js` (7 tests)
+### `integration/replay.test.js` (9 tests)
 
 | Test | What it verifies |
 |---|---|
@@ -146,6 +146,8 @@ Tests `createAuthenticateJWTMiddleware` using injectable `getKey` callbacks.
 | Retired token inside 15 s → works, no new token | Grace window |
 | 20 simultaneous requests → exactly one new token | Row locking |
 | Logout inside the window → retired token rejected | Grace can't undo a logout |
+| Retired token inside 15 s → no login code | A stolen token can't sign in to apps |
+| Logout during a rotation → new token also ended | Logout always finishes the job |
 
 ### `integration/auth.test.js` (21 tests)
 Full authentication flow + database verification.
@@ -157,7 +159,7 @@ RBAC, CSRF state validation, audience isolation, SQL injection, session replay.
 
 ## Known Limits
 
-A retired token still works for 15 seconds so that several tabs can refresh at once. During that time it can also be used to get a login code, and from that a 15-minute access token. It never gets a new session token.
+A retired token still works for 15 seconds so that several tabs can refresh at once. During that time it can read the user's email and role, but it never gets a new session token or a login code.
 
 ---
 

@@ -75,6 +75,46 @@ async function getFamily(token) {
   return rows;
 }
 
+// Holds a rotation open, exactly where the IDP would be mid-transaction, while
+// `send` makes a request. Returns the token that rotation creates.
+async function duringRotation(token, send) {
+  const [{ user_id, session_family_id, expires_at }] = await getFamily(token);
+  const t3 = crypto.randomBytes(40).toString('hex');
+  const rotation = await pool.connect();
+  try {
+    await rotation.query('BEGIN');
+    const { rows: [parent] } = await rotation.query(
+      `UPDATE sessions SET revoked = TRUE, revoked_reason = 'rotated', rotated_at = NOW()
+       WHERE refresh_token_hash = $1 RETURNING id`,
+      [hashToken(token)]
+    );
+    await rotation.query(
+      `INSERT INTO sessions (user_id, refresh_token_hash, expires_at, session_family_id, parent_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [user_id, hashToken(t3), expires_at, session_family_id, parent.id]
+    );
+    const response = send();
+    await sleep(300); // let the request reach the lock
+    await rotation.query('COMMIT');
+    return { t3, response };
+  } finally {
+    rotation.release();
+  }
+}
+
+function logout(token) {
+  return fetch(`${IDP_URL}/logout`, { method: 'POST', headers: { Cookie: `idp_session=${token}` } });
+}
+
+function shoppingRequest() {
+  return {
+    client_id: 'shopping',
+    redirect_uri: 'http://localhost:3001/auth/callback',
+    code_challenge: generatePKCE().codeChallenge,
+    code_challenge_method: 'S256',
+  };
+}
+
 describe('Replay after the grace window', () => {
   test('revokes the whole family, so the newest token stops working too', async () => {
     const t1 = await login();
@@ -101,12 +141,7 @@ describe('Replay after the grace window', () => {
     await rotate(t1);
     await setRotatedSecondsAgo(t1, AFTER_WINDOW);
 
-    const { body } = await checkSession(t1, {
-      client_id: 'shopping',
-      redirect_uri: 'http://localhost:3001/auth/callback',
-      code_challenge: generatePKCE().codeChallenge,
-      code_challenge_method: 'S256',
-    });
+    const { body } = await checkSession(t1, shoppingRequest());
 
     expect(body).toEqual({ authenticated: false, reason: 'replay_attack_detected' });
   });
@@ -126,30 +161,7 @@ describe('Replay after the grace window', () => {
     const t1 = await login();
     const t2 = await rotate(t1);
     await setRotatedSecondsAgo(t1, AFTER_WINDOW);
-    const [{ user_id, session_family_id, expires_at }] = await getFamily(t1);
-    const t3 = crypto.randomBytes(40).toString('hex');
-
-    // Hold a rotation of T2 open, exactly where the IDP would be mid-transaction.
-    const rotation = await pool.connect();
-    let replay;
-    try {
-      await rotation.query('BEGIN');
-      const { rows: [parent] } = await rotation.query(
-        `UPDATE sessions SET revoked = TRUE, revoked_reason = 'rotated', rotated_at = NOW()
-         WHERE refresh_token_hash = $1 RETURNING id`,
-        [hashToken(t2)]
-      );
-      await rotation.query(
-        `INSERT INTO sessions (user_id, refresh_token_hash, expires_at, session_family_id, parent_id)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [user_id, hashToken(t3), expires_at, session_family_id, parent.id]
-      );
-      replay = checkSession(t1);
-      await sleep(300); // let the replay reach the lock
-      await rotation.query('COMMIT');
-    } finally {
-      rotation.release();
-    }
+    const { t3, response: replay } = await duringRotation(t2, () => checkSession(t1));
 
     expect((await replay).body.reason).toBe('replay_attack_detected');
     expect((await checkSession(t3)).body.authenticated).toBe(false);
@@ -197,10 +209,32 @@ describe('Grace window', () => {
   test('does not bring back a session that was logged out', async () => {
     const t1 = await login();
     const t2 = await rotate(t1);
-    await fetch(`${IDP_URL}/logout`, { method: 'POST', headers: { Cookie: `idp_session=${t2}` } });
+    await logout(t2);
 
     const { body } = await checkSession(t1);
 
     expect(body).toEqual({ authenticated: false, reason: 'session_revoked' });
+  });
+
+  test('a retired token cannot get a login code, but the new token can', async () => {
+    const t1 = await login();
+    const t2 = await rotate(t1);
+
+    const retired = await checkSession(t1, shoppingRequest());
+    const current = await checkSession(t2, shoppingRequest());
+
+    expect(retired.body).toMatchObject({ authenticated: true, code: null, retry: true });
+    expect(current.body.code).toBeTruthy();
+  });
+});
+
+describe('Logout', () => {
+  test('also ends a token that is being created at the same moment', async () => {
+    const t1 = await login();
+
+    const { t3, response } = await duringRotation(t1, () => logout(t1));
+
+    expect((await response).status).toBe(200);
+    expect((await checkSession(t3)).body).toEqual({ authenticated: false, reason: 'session_revoked' });
   });
 });

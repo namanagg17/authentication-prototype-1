@@ -22,42 +22,39 @@ export async function handleLogout(dbPool, req, res) {
   const client_id = req.body.client_id || req.query.client_id;
 
   if (idp_session) {
+    let client;
     try {
-      const sessionHash = hashToken(idp_session);
-
-      // Resolve the session_family_id for the presented token.
-      // The token may itself already be rotated (revoked_reason='rotated') —
-      // we still need its family_id to revoke the whole chain.
-      const lookup = await dbPool.query(
-        `SELECT session_family_id FROM sessions WHERE refresh_token_hash = $1`,
-        [sessionHash]
+      client = await dbPool.connect();
+      await client.query('BEGIN');
+      // Lock the user row, as rotateSession does. Without it, a token created by a
+      // rotation in progress would be missed by the UPDATE and stay signed in.
+      // The presented token may already be rotated; its family is still revoked.
+      const lookup = await client.query(
+        `SELECT s.id, s.session_family_id
+         FROM sessions s
+         JOIN users u ON s.user_id = u.id
+         WHERE s.refresh_token_hash = $1
+         FOR UPDATE`,
+        [hashToken(idp_session)]
       );
 
       if (lookup.rowCount > 0) {
-        const { session_family_id } = lookup.rows[0];
-
-        if (session_family_id) {
-          // Revoke every non-revoked token in this family atomically
-          const result = await dbPool.query(
-            `UPDATE sessions
-             SET revoked = TRUE, revoked_reason = 'logout'
-             WHERE session_family_id = $1 AND revoked = FALSE`,
-            [session_family_id]
-          );
-          console.log(
-            `[Logout] Revoked ${result.rowCount} session(s) in family ${session_family_id}`
-          );
-        } else {
-          // Fallback for legacy rows without a session_family_id (pre-Phase 1)
-          await dbPool.query(
-            `UPDATE sessions SET revoked = TRUE, revoked_reason = 'logout'
-             WHERE refresh_token_hash = $1`,
-            [sessionHash]
-          );
-        }
+        // Rows created before families existed have no family ID, only their own.
+        const { id, session_family_id } = lookup.rows[0];
+        const result = await client.query(
+          `UPDATE sessions
+           SET revoked = TRUE, revoked_reason = 'logout'
+           WHERE (id = $1 OR session_family_id = $2) AND revoked = FALSE`,
+          [id, session_family_id]
+        );
+        console.log(`[Logout] Revoked ${result.rowCount} session(s) in family ${session_family_id}`);
       }
+      await client.query('COMMIT');
     } catch (err) {
       console.error('[Logout] Session family-wide revocation failed in POST /logout route handler. Possible cause: database connection error or update query execution failure. Details: ', err.message);
+      await client?.query('ROLLBACK').catch(() => {});
+    } finally {
+      client?.release();
     }
   }
 

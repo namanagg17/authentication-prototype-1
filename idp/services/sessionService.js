@@ -58,6 +58,11 @@ export async function handleCheckSession(dbPool, req, res) {
       if (challengeMethod !== 'S256') {
         return res.status(400).json({ error: 'invalid_request', error_description: 'Transform algorithm not supported. Only S256 is supported.' });
       }
+      // A retired token must not be able to sign in to apps, even inside the grace
+      // window. A real second tab retries and sends the new cookie from the first.
+      if (rotation.isGracePeriod) {
+        return res.json({ authenticated: true, user: rotation.user, code: null, state: null, retry: true });
+      }
       code = await createAuthCode(dbPool, rotation.user.id, client_id, redirect_uri, code_challenge, challengeMethod);
       if (state) stateParam = state;
     }

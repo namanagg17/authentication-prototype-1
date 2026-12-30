@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import './App.css';
 
+const MAX_SESSION_RETRIES = 3;
+const SESSION_RETRY_DELAY_MS = 300;
+
 function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +26,7 @@ function App() {
     checkSession();
   }, []);
 
-  const checkSession = async () => {
+  const checkSession = async (attempt = 0) => {
     try {
       const q = new URLSearchParams();
       if (redirectUri) q.set('redirect_uri', redirectUri);
@@ -36,7 +39,13 @@ function App() {
         credentials: 'include'
       });
       const data = await res.json();
-      
+
+      // Another tab is rotating the session cookie. Wait for the new one.
+      if (data.retry && attempt < MAX_SESSION_RETRIES) {
+        await new Promise((resolve) => setTimeout(resolve, SESSION_RETRY_DELAY_MS));
+        return checkSession(attempt + 1);
+      }
+
       if (data.authenticated) {
         setUser(data.user);
         // If there's an authorization code and redirect_uri, redirect immediately (SSO)
