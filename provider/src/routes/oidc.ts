@@ -8,6 +8,7 @@ import {
   saveRequest,
   SUPPORTED_SCOPES,
   validateRequest,
+  type AuthorizationRequest,
   type Validation,
 } from '../authorize.js';
 import { authenticateClient, findClient, type Client } from '../clients.js';
@@ -42,6 +43,7 @@ const logoutParams = z.object({
   state: field,
 });
 type LogoutParams = z.output<typeof logoutParams>;
+type SavedParams = AuthorizationRequest['params'];
 
 export function discoveryDocument(issuer: string) {
   return {
@@ -92,6 +94,13 @@ export function oidcRoutes(context: Context): Router {
 
   // ── Authorization ────────────────────────────────────────────────────────
 
+  /** Returns undefined, after answering, if this visitor has saved too many requests. */
+  async function saveLimited(req: Request, res: Response, params: SavedParams) {
+    if (await consume(db, RATE_LIMITS.savedRequestPerIp, ipKey(req.ip))) return saveRequest(db, params);
+    res.status(429).send(messagePage('Too many attempts', 'Please try again later.'));
+    return undefined;
+  }
+
   async function continueRequest(
     req: Request,
     res: Response,
@@ -117,8 +126,8 @@ export function oidcRoutes(context: Context): Router {
       back({ code: await issueCode(db, request, decision.session) });
       if (saved) await db.query('DELETE FROM authorization_requests WHERE id = $1', [saved.id]);
     } else {
-      const id = saved?.id ?? (await saveRequest(db, request.params));
-      res.redirect(303, `/login?request=${id}`);
+      const id = saved?.id ?? (await saveLimited(req, res, request.params));
+      if (id) res.redirect(303, `/login?request=${id}`);
     }
   }
 
@@ -134,8 +143,8 @@ export function oidcRoutes(context: Context): Router {
     }
     // Browsers hold back our cookie on a POST from another site. After this
     // redirect it is an ordinary visit, and the cookie comes along.
-    const id = await saveRequest(db, validation.request.params);
-    res.redirect(303, `/authorize/resume?request=${id}`);
+    const id = await saveLimited(req, res, validation.request.params);
+    if (id) res.redirect(303, `/authorize/resume?request=${id}`);
   });
 
   router.get('/authorize/resume', noStore, async (req, res) => {

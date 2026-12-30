@@ -45,7 +45,7 @@ export function homePage(signedIn: boolean): string {
   return page(
     'Sign in once, use every app',
     html`<p>This is an OpenID Connect provider: the service behind a "Sign in with" button.</p>
-<p class="actions"><a class="button" href="/account">${signedIn ? 'Your account' : 'Sign in'}</a></p>`,
+<p class="actions"><a class="button" href="/account">${signedIn ? 'Your account' : 'Sign in'}</a> <a class="button secondary" href="/demo">Replay a stolen token</a></p>`,
   );
 }
 

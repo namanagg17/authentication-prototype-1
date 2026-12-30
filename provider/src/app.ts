@@ -7,6 +7,7 @@ import { privacyPage } from './account-pages.js';
 import { currentSession } from './http.js';
 import { homePage, messagePage } from './pages.js';
 import { accountRoutes } from './routes/account.js';
+import { demoRoutes } from './routes/demo.js';
 import { loginRoutes } from './routes/login.js';
 import { oidcRoutes } from './routes/oidc.js';
 import { passkeyRoutes } from './routes/passkeys.js';
@@ -104,6 +105,7 @@ export function createApp(context: Context): Express {
   app.use(loginRoutes(context));
   app.use(passkeyRoutes(context));
   app.use(accountRoutes(context));
+  app.use(demoRoutes(context));
 
   app.use((req, res) => {
     res.status(404);

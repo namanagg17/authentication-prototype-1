@@ -13,7 +13,7 @@ export default defineConfig(
   },
   {
     // Plain browser scripts, outside the TypeScript project.
-    files: ['public/**/*.js'],
+    files: ['public/**/*.js', 'load/**/*.js'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: { document: 'readonly', window: 'readonly', fetch: 'readonly', setInterval: 'readonly', clearInterval: 'readonly' },

@@ -59,12 +59,13 @@ export function loginRoutes(context: Context): Router {
       res.status(400).send(loginPage({ requestId, error: 'Enter a valid email address.' }));
       return;
     }
-    // Both limits always count, and neither depends on whether an account exists.
-    const [ipOk, addressOk] = await Promise.all([
+    // Every limit always counts, and none depends on whether an account exists.
+    const allowed = await Promise.all([
       consume(db, RATE_LIMITS.emailPerIp, ipKey(req.ip)),
       consume(db, RATE_LIMITS.emailPerAddress, email.data),
+      consume(db, RATE_LIMITS.emailPerAddressDaily, email.data),
     ]);
-    if (!ipOk || !addressOk) {
+    if (allowed.includes(false)) {
       res.status(429).send(loginPage({ requestId, email: email.data, error: TRY_LATER }));
       return;
     }

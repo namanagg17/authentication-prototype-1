@@ -3,6 +3,7 @@ import type { Queryable } from './db.js';
 const INTERVAL_MS = 10 * 60_000;
 
 const STATEMENTS = [
+  'DELETE FROM users WHERE demo_expires_at < now()',
   'DELETE FROM authorization_requests WHERE expires_at < now()',
   'DELETE FROM login_codes WHERE expires_at < now()',
   'DELETE FROM passkey_challenges WHERE expires_at < now()',

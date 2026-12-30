@@ -96,6 +96,26 @@ describe('abuse', () => {
     expect(h.emails.filter(({ to }) => to === 'victim@example.com')).toHaveLength(max);
   });
 
+  test('waiting an hour between tries still runs into the daily limit', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i <= RATE_LIMITS.emailPerAddressDaily.max; i += 1) {
+      statuses.push((await askFor(h.newBrowser(), 'slow@example.com', `198.51.100.${i}`)).status);
+      await h.db.query(`DELETE FROM rate_limits WHERE key LIKE 'email-address:%'`);
+    }
+
+    expect(statuses.slice(0, -1)).not.toContain(429);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  test('one visitor cannot fill the database with unfinished sign-ins', async () => {
+    const app = await h.addClient('app');
+    const start = () => h.newBrowser().get('/authorize').query(h.authorizeParams(app, h.pkce().params));
+    await start().expect(303);
+    await h.db.query(`UPDATE rate_limits SET count = $1 WHERE key LIKE 'saved-request-ip:%'`, [RATE_LIMITS.savedRequestPerIp.max]);
+
+    await start().expect(429);
+  });
+
   test('a scripted guessing attack from one IP is blocked', async () => {
     const statuses: number[] = [];
     for (let i = 0; i <= RATE_LIMITS.codePerIp.max; i += 1) {

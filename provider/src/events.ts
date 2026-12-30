@@ -26,5 +26,7 @@ export async function recordEvent(db: Queryable, event: SecurityEvent): Promise<
     [event.type, event.userId, event.clientId, event.grantId, event.ip],
   );
   // One JSON line per event, which the production alarms search for.
-  console.log(JSON.stringify({ securityEvent: event.type, grantId: event.grantId }));
+  console.log(
+    JSON.stringify({ securityEvent: event.type, clientId: event.clientId, grantId: event.grantId }),
+  );
 }

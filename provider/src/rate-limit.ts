@@ -9,14 +9,20 @@ export interface RateLimit {
 }
 
 const HOUR = 3_600;
+const DAY = 86_400;
 const TEN_MINUTES = 600;
 
 export const RATE_LIMITS = {
   emailPerAddress: { name: 'email-address', max: 5, windowSeconds: HOUR },
-  emailPerIp: { name: 'email-ip', max: 20, windowSeconds: HOUR },
-  codePerIp: { name: 'code-ip', max: 30, windowSeconds: TEN_MINUTES },
+  // With 5 tries per code, this leaves 75 guesses a day against a million codes.
+  emailPerAddressDaily: { name: 'email-address-day', max: 15, windowSeconds: DAY },
+  // Per-IP limits leave room for a campus or office that shares one address.
+  emailPerIp: { name: 'email-ip', max: 60, windowSeconds: HOUR },
+  codePerIp: { name: 'code-ip', max: 60, windowSeconds: TEN_MINUTES },
+  savedRequestPerIp: { name: 'saved-request-ip', max: 300, windowSeconds: TEN_MINUTES },
   passkeyPerIp: { name: 'passkey-ip', max: 60, windowSeconds: TEN_MINUTES },
   clientFailurePerIp: { name: 'client-failure-ip', max: 30, windowSeconds: TEN_MINUTES },
+  demoActionPerIp: { name: 'demo-action-ip', max: 200, windowSeconds: TEN_MINUTES },
   demoPerIp: { name: 'demo-ip', max: 10, windowSeconds: HOUR },
 } as const satisfies Record<string, RateLimit>;
 
