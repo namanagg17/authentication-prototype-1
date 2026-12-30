@@ -19,7 +19,8 @@ tests/
 └── integration/
     ├── checkSession.test.js        # /api/check-session failure reasons + concurrency
     ├── auth.test.js                # Login, logout, /api/me, JWKS, /oauth/token
-    └── security.test.js            # RBAC, audience isolation, CSRF gap, injection
+    ├── replay.test.js              # Token replay, grace window
+    └── security.test.js            # RBAC, audience isolation, CSRF, injection
 ```
 
 ---
@@ -115,7 +116,7 @@ Tests `createAuthenticateJWTMiddleware` using injectable `getKey` callbacks.
 | auth_codes error → process doesn't crash | Resilience guarantee |
 | Both errors → process doesn't crash | Combined failure resilience |
 
-### `integration/checkSession.test.js` (15 tests + 2 skipped)
+### `integration/checkSession.test.js` (14 tests)
 
 | Test | What it verifies |
 |---|---|
@@ -133,8 +134,18 @@ Tests `createAuthenticateJWTMiddleware` using injectable `getKey` callbacks.
 | Invalid redirect_uri → 400 | F6 variant |
 | 2 simultaneous requests → both succeed | Multi-tab race |
 | 10 simultaneous requests → all succeed | Concurrency stress |
-| *(skipped)* RTR theft detection | Not tested yet |
-| *(skipped)* RTR grace period | Not tested yet |
+
+### `integration/replay.test.js` (7 tests)
+
+| Test | What it verifies |
+|---|---|
+| Replay after 15 s → whole family revoked | The newest token stops working too |
+| Replay after 15 s → no login code | A stolen token can't sign in to client apps |
+| Replay → other logins unaffected | Only the stolen family is shut down |
+| Replay during a rotation → new token also revoked | No token slips through mid-rotation |
+| Retired token inside 15 s → works, no new token | Grace window |
+| 20 simultaneous requests → exactly one new token | Row locking |
+| Logout inside the window → retired token rejected | Grace can't undo a logout |
 
 ### `integration/auth.test.js` (21 tests)
 Full authentication flow + database verification.
@@ -144,9 +155,9 @@ RBAC, CSRF state validation, audience isolation, SQL injection, session replay.
 
 ---
 
-## Known Test Gaps
+## Known Limits
 
-Refresh token rotation is implemented in `idp/services/rotationService.js`, but replay detection and the 15-second grace period don't have integration tests yet. The two skipped tests at the bottom of `integration/checkSession.test.js` mark where they belong.
+A retired token still works for 15 seconds so that several tabs can refresh at once. During that time it can also be used to get a login code, and from that a 15-minute access token. It never gets a new session token.
 
 ---
 

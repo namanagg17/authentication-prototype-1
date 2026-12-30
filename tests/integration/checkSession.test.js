@@ -18,9 +18,7 @@
  *   OK:  Valid session → { authenticated: true, user: { ... } }
  *   CONCURRENCY: Two simultaneous requests with the same valid token → both succeed
  *
- * NOTED GAP: RTR (SELECT FOR UPDATE / grace period / family_id) is NOT in
- * the codebase. The "token theft" test is written as a documented expected
- * failure to record the architectural gap.
+ * Token replay and the grace window are covered in replay.test.js.
  */
 
 import { createTestPool, seedUser, seedSession, cleanupAllTestData, hashToken, IDP_URL } from '../helpers.js';
@@ -240,15 +238,8 @@ describe('/api/check-session – multi-tab concurrency', () => {
    * CONTEXT: Two browser tabs simultaneously hit /api/check-session with the
    * same idp_session cookie at the exact same millisecond.
    *
-   * CURRENT BEHAVIOR (no RTR): Both requests hit the same session row with a
-   * plain SELECT (no locking). Both should succeed and return authenticated:true
-   * since the session is still valid. No race condition exists in the current
-   * implementation because there is no rotation — both reads are idempotent.
-   *
-   * WHAT THIS TEST WOULD CHANGE WITH RTR: With SELECT FOR UPDATE and token
-   * rotation, one tab would win the lock and rotate, while the other would
-   * either use the grace period (if within 15s) or detect a theft attempt.
-   * The RTR gap is documented below.
+   * One request wins the row lock and rotates the token. The others wait, then
+   * fall inside the 15-second grace window, so every tab stays signed in.
    */
   let sharedSession;
 
@@ -282,54 +273,5 @@ describe('/api/check-session – multi-tab concurrency', () => {
     for (const body of bodies) {
       expect(body.authenticated).toBe(true);
     }
-  });
-});
-
-// ──────────────────────────────────────────────────────────────────────────────
-// SUITE 8: RTR TOKEN THEFT — ARCHITECTURAL GAP DOCUMENTATION
-// ──────────────────────────────────────────────────────────────────────────────
-describe('/api/check-session – RTR token theft detection [ARCHITECTURAL GAP]', () => {
-  /**
-   * These tests document the MISSING Refresh Token Rotation implementation.
-   *
-   * With RTR:
-   *   1. Client uses token T1 → server issues T2, invalidates T1
-   *   2. Attacker reuses T1 after grace period → server detects theft,
-   *      revokes entire session family
-   *
-   * Current reality:
-   *   - There is no rotation. The same token works indefinitely until revoked.
-   *   - There is no family_id column in the sessions table.
-   *   - There is no SELECT FOR UPDATE in /api/check-session.
-   *   - Token theft cannot be detected by the current implementation.
-   *
-   * EXPECTED FAILURE: These tests are marked with .skip to document the gap
-   * without failing the CI pipeline. Remove .skip once RTR is implemented.
-   */
-
-  test.skip('RTR GAP: old token after rotation should trigger session family revocation', async () => {
-    // STEP 1: Use the token (simulates "rotation" — not actually implemented)
-    const session = await seedSession(pool, testUser.id);
-    await checkSession(session.rawToken); // first use
-
-    // STEP 2: Simulate what would happen if rotation had occurred — a new token
-    // would be issued. The old token should now be rejected if RTR were implemented.
-
-    // With RTR, this should return { authenticated: false, reason: 'theft_detected' }
-    // Currently it returns { authenticated: true } — no theft detection.
-    const res = await checkSession(session.rawToken); // "reuse of old token"
-    const body = await res.json();
-
-    // This assertion WILL FAIL without RTR:
-    expect(body.reason).toBe('theft_detected');
-
-    await pool.query('DELETE FROM sessions WHERE id = $1', [session.sessionId]);
-  });
-
-  test.skip('RTR GAP: within grace period, second concurrent request should succeed', async () => {
-    // With RTR + 15s grace period: both simultaneous requests with the old token
-    // should succeed if they arrive within 15 seconds of each other.
-    // This test is a placeholder for when RTR is implemented.
-    expect(true).toBe(false); // Will be implemented with RTR
   });
 });
