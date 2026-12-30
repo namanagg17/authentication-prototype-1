@@ -19,5 +19,9 @@ export default function createSessionRoutes(getDbPool, checkDb) {
     handleLogout(getDbPool(), req, res);
   });
 
+  router.get('/logout', checkDb, (req, res) => {
+    handleLogout(getDbPool(), req, res);
+  });
+
   return router;
 }
