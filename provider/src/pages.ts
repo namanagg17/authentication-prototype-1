@@ -2,7 +2,13 @@ import { html, type Html } from './html.js';
 
 export const SERVICE_NAME = 'OIDC Provider';
 
-function page(title: string, body: Html, options: { script?: string; wide?: boolean } = {}): string {
+interface PageOptions {
+  readonly script?: string;
+  readonly passkeys?: boolean;
+  readonly wide?: boolean;
+}
+
+export function page(title: string, body: Html, options: PageOptions = {}): string {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -10,6 +16,8 @@ function page(title: string, body: Html, options: { script?: string; wide?: bool
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · ${SERVICE_NAME}</title>
 <link rel="stylesheet" href="/static/style.css">
+${options.passkeys ? html`<script defer src="/static/vendor/index.umd.min.js"></script>
+<script type="module" src="/static/passkeys.js"></script>` : undefined}
 ${options.script ? html`<script type="module" src="${options.script}"></script>` : undefined}
 </head>
 <body>
@@ -63,7 +71,7 @@ ${requestField(options.requestId)}
 <p class="error" role="alert" hidden></p>
 </div>
 <p class="hint">New here? The code also creates your account.</p>`,
-    { script: '/static/passkeys.js' },
+    { passkeys: true },
   );
 }
 

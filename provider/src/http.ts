@@ -46,6 +46,12 @@ export async function currentSession(
   return token ? findSession(db, token) : undefined;
 }
 
+const RECENT_SIGN_IN_MS = 10 * 60_000;
+
+export function isRecentSignIn(session: Session): boolean {
+  return Date.now() - session.authTime.getTime() < RECENT_SIGN_IN_MS;
+}
+
 /**
  * Stops other sites from submitting our forms with the visitor's cookies. Browsers
  * set these headers themselves, so a page can't fake them.

@@ -16,6 +16,8 @@ const envSchema = z.object({
   ISSUER: issuerSchema.default(`http://localhost:${DEFAULT_PORT}`),
   // How many proxies in front of us to trust for the visitor's IP address.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  // Shown on the privacy page for questions and security reports.
+  CONTACT_EMAIL: z.email().optional(),
 });
 
 export interface Config {
@@ -23,6 +25,7 @@ export interface Config {
   readonly port: number;
   readonly issuer: string;
   readonly trustProxyHops: number;
+  readonly contactEmail?: string | undefined;
 }
 
 export function parseEnv<T extends z.ZodType>(schema: T, env: NodeJS.ProcessEnv): z.output<T> {
@@ -42,5 +45,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     port: parsed.PORT,
     issuer: parsed.ISSUER,
     trustProxyHops: parsed.TRUST_PROXY_HOPS,
+    contactEmail: parsed.CONTACT_EMAIL,
   };
 }

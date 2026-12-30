@@ -3,12 +3,18 @@ import express, { type ErrorRequestHandler, type Express } from 'express';
 import helmet from 'helmet';
 import type { Context } from './context.js';
 import type { Queryable } from './db.js';
+import { privacyPage } from './account-pages.js';
 import { currentSession } from './http.js';
 import { homePage, messagePage } from './pages.js';
+import { accountRoutes } from './routes/account.js';
 import { loginRoutes } from './routes/login.js';
 import { oidcRoutes } from './routes/oidc.js';
+import { passkeyRoutes } from './routes/passkeys.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
+const VENDOR_DIR = fileURLToPath(
+  new URL('../node_modules/@simplewebauthn/browser/dist/bundle', import.meta.url),
+);
 const HEALTH_CACHE_MS = 2_000;
 
 // Express and its parsers mark errors caused by the client with a 4xx status.
@@ -86,12 +92,18 @@ export function createApp(context: Context): Express {
       .json({ status: healthy ? 'ok' : 'unavailable' });
   });
 
+  app.use('/static/vendor', express.static(VENDOR_DIR, { index: false, maxAge: '1h' }));
   app.use('/static', express.static(PUBLIC_DIR, { index: false, maxAge: '1h' }));
   app.get('/', async (req, res) => {
     res.send(homePage(Boolean(await currentSession(context, req))));
   });
+  app.get('/privacy', (_req, res) => {
+    res.send(privacyPage(config.contactEmail));
+  });
   app.use(oidcRoutes(context));
   app.use(loginRoutes(context));
+  app.use(passkeyRoutes(context));
+  app.use(accountRoutes(context));
 
   app.use((req, res) => {
     res.status(404);

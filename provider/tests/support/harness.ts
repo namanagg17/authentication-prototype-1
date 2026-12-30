@@ -34,7 +34,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     db,
     async close() {
       await db.end();
-      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      await admin.query(`DROP DATABASE IF EXISTS ${name}`);
       await admin.end();
     },
   };

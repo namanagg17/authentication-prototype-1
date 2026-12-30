@@ -5,6 +5,7 @@ const INTERVAL_MS = 10 * 60_000;
 const STATEMENTS = [
   'DELETE FROM authorization_requests WHERE expires_at < now()',
   'DELETE FROM login_codes WHERE expires_at < now()',
+  'DELETE FROM passkey_challenges WHERE expires_at < now()',
   // Kept for a day after expiry, so a late second use still cancels its tokens.
   "DELETE FROM auth_codes WHERE expires_at < now() - interval '1 day'",
   'DELETE FROM rate_limits WHERE window_start + make_interval(secs => window_seconds) < now()',
