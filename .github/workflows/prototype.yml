@@ -1,0 +1,49 @@
+name: Prototype
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["provider/**"]
+  pull_request:
+    paths-ignore: ["provider/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: for dir in shared-auth idp tests; do npm ci --prefix "$dir"; done
+      - run: npm run test:unit
+        working-directory: tests
+      - name: Start the login server
+        working-directory: idp
+        run: |
+          node server.js > /tmp/idp.log 2>&1 &
+          curl --fail --silent --show-error --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3000/.well-known/jwks.json
+      - run: npm run test:integration
+        working-directory: tests
+      - if: failure()
+        run: cat /tmp/idp.log
