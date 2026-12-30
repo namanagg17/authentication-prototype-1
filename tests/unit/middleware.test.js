@@ -58,6 +58,8 @@ const makeNext = () => jest.fn();
 function buildTestMiddleware({
   tokenCookieName = 'shopping_token',
   clientId = 'shopping',
+  redirectUri = 'http://localhost:3001/auth/callback',
+  idpPublicUrl = 'http://localhost:3000',
   getKeyImpl = null,
 } = {}) {
   // getKeyImpl(header, callback) — called by jwt.verify
@@ -71,12 +73,20 @@ function buildTestMiddleware({
   return (req, res, next) => {
     const token = req.cookies[tokenCookieName];
 
-    if (!token) {
+    const sendUnauthorized = (errorType, message, clearCookieName) => {
+      if (clearCookieName) {
+        res.clearCookie(clearCookieName);
+      }
+
       return res.status(401).json({
-        error: 'unauthorized',
-        message: 'Access token missing',
-        loginUrl: `http://localhost:3000/?client_id=${clientId}&redirect_uri=http://localhost:3001/auth/callback`,
+        error: errorType,
+        message: message,
+        loginUrl: `${idpPublicUrl}/?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&state=teststate&code_challenge=testchallenge&code_challenge_method=S256`,
       });
+    };
+
+    if (!token) {
+      return sendUnauthorized('unauthorized', 'Access token missing');
     }
 
     jwt.verify(token, getKeyImpl, {
@@ -95,21 +105,11 @@ function buildTestMiddleware({
 
         if (err.name === 'TokenExpiredError') {
           console.error('JWT expired:', err.message);
-          res.clearCookie(tokenCookieName);
-          return res.status(401).json({
-            error: 'token_expired',
-            message: 'Access token has expired. Please log in again.',
-            loginUrl: `http://localhost:3000/?client_id=${clientId}&redirect_uri=http://localhost:3001/auth/callback`,
-          });
+          return sendUnauthorized('token_expired', 'Access token has expired. Please log in again.', tokenCookieName);
         }
 
         console.error('JWT verification failed:', err.message);
-        res.clearCookie(tokenCookieName);
-        return res.status(401).json({
-          error: 'invalid_token',
-          message: 'Access token is invalid.',
-          loginUrl: `http://localhost:3000/?client_id=${clientId}&redirect_uri=http://localhost:3001/auth/callback`,
-        });
+        return sendUnauthorized('invalid_token', 'Access token is invalid.', tokenCookieName);
       }
       req.user = decoded;
       next();

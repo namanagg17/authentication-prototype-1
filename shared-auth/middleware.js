@@ -13,6 +13,7 @@
 import jwt from 'jsonwebtoken';
 import jwksClient from 'jwks-rsa';
 import crypto from 'crypto';
+import { generateCodeVerifier, deriveCodeChallenge } from './pkce.js';
 
 export function createAuthenticateJWTMiddleware({
   tokenCookieName,
@@ -44,29 +45,39 @@ export function createAuthenticateJWTMiddleware({
   }
 
   return (req, res, next) => {
-    const token = req.cookies[tokenCookieName];
+    const token = req.cookies?.[tokenCookieName];
 
-    // Helper to send unauthorized JSON with a generated state cookie
+    // Helper to send unauthorized JSON with generated state & PKCE verifier cookies
     const sendUnauthorized = (errorType, message, clearCookieName) => {
       if (clearCookieName) {
         res.clearCookie(clearCookieName);
       }
 
       const state = crypto.randomBytes(16).toString('hex');
+      const verifier = generateCodeVerifier();
+      const challenge = deriveCodeChallenge(verifier);
+
       const stateCookieName = `${tokenCookieName}_state`;
+      const verifierCookieName = `${tokenCookieName}_verifier`;
       const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
 
-      res.cookie(stateCookieName, state, {
+      const cookieOpts = {
         httpOnly: true,
         secure: COOKIE_SECURE,
         sameSite: 'lax',
+        path: '/',
         maxAge: 5 * 60 * 1000 // 5 minutes
-      });
+      };
+
+      res.cookie(stateCookieName, state, cookieOpts);
+      res.cookie(verifierCookieName, verifier, cookieOpts);
+
+      const loginUrl = `${idpPublicUrl}/?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
 
       return res.status(401).json({ 
         error: errorType, 
         message: message,
-        loginUrl: `${idpPublicUrl}/?client_id=${clientId}&redirect_uri=${redirectUri}&state=${state}`
+        loginUrl: loginUrl
       });
     };
 

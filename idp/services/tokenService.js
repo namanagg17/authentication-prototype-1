@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import { hashToken } from '../utils/crypto.js';
 import { getPrivateKey, getJwk } from '../utils/jwt.js';
 import { ACCESS_TOKEN_TTL_SECONDS, ID_TOKEN_TTL_SECONDS } from '../config/env.js';
+import { verifyCodeChallenge } from '../../shared-auth/pkce.js';
 
 /**
  * Exchanges an authorization code for JWT tokens.
@@ -17,10 +18,14 @@ import { ACCESS_TOKEN_TTL_SECONDS, ID_TOKEN_TTL_SECONDS } from '../config/env.js
  * @param {object} res - Express response object
  */
 export async function handleTokenExchange(dbPool, req, res) {
-  const { code, client_id, redirect_uri } = req.body;
+  const { code, client_id, redirect_uri, code_verifier } = req.body;
 
   if (!code || !client_id || !redirect_uri) {
     return res.status(400).json({ error: 'invalid_request', error_description: 'Code, client_id, and redirect_uri are required' });
+  }
+
+  if (!code_verifier) {
+    return res.status(400).json({ error: 'invalid_request', error_description: 'PKCE code_verifier is required' });
   }
 
   const client = await dbPool.connect();
@@ -30,7 +35,7 @@ export async function handleTokenExchange(dbPool, req, res) {
 
     // Retrieve and lock the code row to prevent race conditions
     const result = await client.query(
-      `SELECT ac.user_id, u.email, u.role, ac.expires_at, ac.client_id, ac.redirect_uri
+      `SELECT ac.user_id, u.email, u.role, ac.expires_at, ac.client_id, ac.redirect_uri, ac.code_challenge, ac.code_challenge_method
        FROM auth_codes ac
        JOIN users u ON ac.user_id = u.id
        WHERE ac.code_hash = $1
@@ -45,10 +50,19 @@ export async function handleTokenExchange(dbPool, req, res) {
 
     const codeData = result.rows[0];
 
-    // Validate code parameters BEFORE deletion
+    // Validate code parameters & expiry BEFORE deletion
     if (new Date(codeData.expires_at) < new Date() || codeData.client_id !== client_id || codeData.redirect_uri !== redirect_uri) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'invalid_grant', error_description: 'Authorization code expired or mismatched client' });
+    }
+
+    // PKCE verification: constant-time S256 challenge comparison
+    const pkceValid = verifyCodeChallenge(code_verifier, codeData.code_challenge, codeData.code_challenge_method);
+    if (!pkceValid) {
+      // Single-use security: Delete the authorization code on failed exchange attempt to prevent brute-forcing
+      await client.query('DELETE FROM auth_codes WHERE code_hash = $1', [codeHash]);
+      await client.query('COMMIT');
+      return res.status(400).json({ error: 'invalid_grant', error_description: 'Failed PKCE verification: invalid code_verifier' });
     }
 
     // Success: Consume code (single-use enforcement)

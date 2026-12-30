@@ -11,3 +11,5 @@
 export { createAuthenticateJWTMiddleware } from './middleware.js';
 export { createCallbackHandler } from './oauthCallback.js';
 export { createLogoutHandler } from './logout.js';
+export { generateCodeVerifier, deriveCodeChallenge, verifyCodeChallenge } from './pkce.js';
+

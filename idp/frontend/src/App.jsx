@@ -13,6 +13,8 @@ function App() {
   const clientId = params.get('client_id') || '';
   const redirectUri = params.get('redirect_uri') || '';
   const state = params.get('state') || '';
+  const codeChallenge = params.get('code_challenge') || '';
+  const codeChallengeMethod = params.get('code_challenge_method') || '';
 
   // API Base URL
   const API_BASE = window.location.origin;
@@ -23,9 +25,13 @@ function App() {
 
   const checkSession = async () => {
     try {
-      let queryParams = `?redirect_uri=${encodeURIComponent(redirectUri)}`;
-      if (clientId) queryParams += `&client_id=${encodeURIComponent(clientId)}`;
-      if (state) queryParams += `&state=${encodeURIComponent(state)}`;
+      const q = new URLSearchParams();
+      if (redirectUri) q.set('redirect_uri', redirectUri);
+      if (clientId) q.set('client_id', clientId);
+      if (state) q.set('state', state);
+      if (codeChallenge) q.set('code_challenge', codeChallenge);
+      if (codeChallengeMethod) q.set('code_challenge_method', codeChallengeMethod);
+      const queryParams = q.toString() ? `?${q.toString()}` : '';
       const res = await fetch(`${API_BASE}/api/check-session${queryParams}`, {
         credentials: 'include'
       });
@@ -60,7 +66,15 @@ function App() {
       const res = await fetch(`${API_BASE}/api/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, redirect_uri: redirectUri, client_id: clientId, state }),
+        body: JSON.stringify({ 
+          email, 
+          password, 
+          redirect_uri: redirectUri, 
+          client_id: clientId, 
+          state,
+          code_challenge: codeChallenge,
+          code_challenge_method: codeChallengeMethod
+        }),
         credentials: 'include'
       });
       

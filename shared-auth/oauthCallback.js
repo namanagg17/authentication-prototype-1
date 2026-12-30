@@ -112,14 +112,23 @@ export function createCallbackHandler({
   return async (req, res) => {
     const { code, state } = req.query;
     const stateCookieName = `${tokenCookieName}_state`;
-    const storedState = req.cookies[stateCookieName];
+    const verifierCookieName = `${tokenCookieName}_verifier`;
 
-    // Clear the state cookie immediately to prevent replay (Task 6)
+    const storedState = req.cookies?.[stateCookieName];
+    const storedVerifier = req.cookies?.[verifierCookieName];
+
+    // Clear state and PKCE verifier cookies immediately to prevent replay
     res.clearCookie(stateCookieName);
+    res.clearCookie(verifierCookieName);
 
     if (!state || !storedState || state !== storedState) {
       console.error(`[oauthCallback] OAuth state parameter validation failed. Returned state: ${state || 'none'}, Stored state: ${storedState || 'none'}. Possible CSRF attempt.`);
       return res.status(400).send('OAuth state validation failed. Possible Cross-Site Request Forgery (CSRF) detected.');
+    }
+
+    if (!storedVerifier) {
+      console.error(`[oauthCallback] PKCE code_verifier cookie validation failed for client_id: ${clientId}. Code verifier missing or expired.`);
+      return res.status(400).send('PKCE verification failed: missing code_verifier.');
     }
 
     // F7: Authorization code is missing from the callback query string.
@@ -137,7 +146,8 @@ export function createCallbackHandler({
         body: JSON.stringify({ 
           code,
           client_id: clientId,
-          redirect_uri: redirectUri
+          redirect_uri: redirectUri,
+          code_verifier: storedVerifier
         })
       });
 

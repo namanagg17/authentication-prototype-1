@@ -43,7 +43,7 @@ export async function handleCheckSession(dbPool, req, res) {
     }
 
     // Optionally issue an OAuth authorization code for consumer-service SSO
-    const { client_id, redirect_uri, state } = req.query;
+    const { client_id, redirect_uri, state, code_challenge, code_challenge_method } = req.query;
     let code = null;
     let stateParam = null;
 
@@ -51,7 +51,14 @@ export async function handleCheckSession(dbPool, req, res) {
       if (!validateClient(client_id, redirect_uri)) {
         return res.status(400).json({ error: 'invalid_request', message: 'Invalid client_id or redirect_uri' });
       }
-      code = await createAuthCode(dbPool, rotation.user.id, client_id, redirect_uri);
+      if (!code_challenge) {
+        return res.status(400).json({ error: 'invalid_request', error_description: 'PKCE code_challenge is required' });
+      }
+      const challengeMethod = code_challenge_method || 'S256';
+      if (challengeMethod !== 'S256') {
+        return res.status(400).json({ error: 'invalid_request', error_description: 'Transform algorithm not supported. Only S256 is supported.' });
+      }
+      code = await createAuthCode(dbPool, rotation.user.id, client_id, redirect_uri, code_challenge, challengeMethod);
       if (state) stateParam = state;
     }
 

@@ -42,13 +42,26 @@ export function createTestPool() {
   });
 }
 
-// ── Token helpers ──────────────────────────────────────────────────────────────
+// ── Token & PKCE helpers ───────────────────────────────────────────────────────
 export function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 export function generateRawToken() {
   return crypto.randomBytes(40).toString('hex');
+}
+
+export function generatePKCE() {
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto
+    .createHash('sha256')
+    .update(codeVerifier, 'ascii')
+    .digest('base64url');
+  return {
+    codeVerifier,
+    codeChallenge,
+    codeChallengeMethod: 'S256'
+  };
 }
 
 // ── RSA key pair for JWT signing in unit tests ─────────────────────────────────

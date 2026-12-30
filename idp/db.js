@@ -155,8 +155,16 @@ export async function initializeDatabase() {
         user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         client_id VARCHAR(255) NOT NULL,
         redirect_uri VARCHAR(512) NOT NULL,
-        expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        code_challenge VARCHAR(255) NOT NULL,
+        code_challenge_method VARCHAR(50) NOT NULL DEFAULT 'S256'
       )
+    `);
+
+    await pool.query(`
+      ALTER TABLE auth_codes
+      ADD COLUMN IF NOT EXISTS code_challenge VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS code_challenge_method VARCHAR(50) DEFAULT 'S256';
     `);
 
     console.log('Tables initialized successfully.');

@@ -43,8 +43,18 @@ function makeFakeResponse(ok, status, body) {
 }
 
 // ── Mock req / res factories ───────────────────────────────────────────────────
-function makeReq(query = {}) {
-  return { query };
+function makeReq(query = {}, cookies) {
+  const state = query.state !== undefined ? query.state : 'test-state';
+  const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+  const defaultQuery = { state, ...query };
+  if (query.state === null) delete defaultQuery.state;
+
+  const defaultCookies = {
+    shopping_token_state: state,
+    shopping_token_verifier: verifier,
+    ...cookies
+  };
+  return { query: defaultQuery, cookies: defaultCookies };
 }
 
 function makeRes() {
@@ -52,11 +62,13 @@ function makeRes() {
     _status: null,
     _body: null,
     _cookies: [],
+    _clearedCookies: [],
     _redirectTo: null,
     status(code) { this._status = code; return this; },
     send(body) { this._body = body; return this; },
     redirect(url) { this._redirectTo = url; return this; },
     cookie(name, value, opts) { this._cookies.push({ name, value, opts }); return this; },
+    clearCookie(name) { this._clearedCookies.push(name); return this; },
   };
   return res;
 }
@@ -163,6 +175,7 @@ describe('createCallbackHandler – successful exchange', () => {
     expect(body.code).toBe('mycode');
     expect(body.client_id).toBe('shopping');
     expect(body.redirect_uri).toBe('http://localhost:3001/auth/callback');
+    expect(body.code_verifier).toBe('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk');
   });
 });
 

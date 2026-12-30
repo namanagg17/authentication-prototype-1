@@ -20,7 +20,7 @@ import { createAuthCode } from './oauthService.js';
  * @param {object} res - Express response object
  */
 export async function handleLogin(dbPool, req, res) {
-  const { email, password, client_id, redirect_uri, state } = req.body;
+  const { email, password, client_id, redirect_uri, state, code_challenge, code_challenge_method } = req.body;
 
   if (!email || !password) {
     return res.status(400).json({ error: 'invalid_request', message: 'Email and password are required' });
@@ -44,7 +44,7 @@ export async function handleLogin(dbPool, req, res) {
 
     // Persistent device_id: reuse existing cookie value or generate a new one.
     // A stable device fingerprint is required for RTR family tracking in Phase 2.
-    let deviceId = req.cookies.device_id;
+    let deviceId = req.cookies?.device_id;
     const isNewDevice = !deviceId;
     if (isNewDevice) {
       deviceId = crypto.randomUUID();
@@ -72,7 +72,14 @@ export async function handleLogin(dbPool, req, res) {
       if (!validateClient(client_id, redirect_uri)) {
         return res.status(400).json({ error: 'invalid_request', message: 'Invalid client or redirect' });
       }
-      code = await createAuthCode(dbPool, user.id, client_id, redirect_uri);
+      if (!code_challenge) {
+        return res.status(400).json({ error: 'invalid_request', error_description: 'PKCE code_challenge is required' });
+      }
+      const challengeMethod = code_challenge_method || 'S256';
+      if (challengeMethod !== 'S256') {
+        return res.status(400).json({ error: 'invalid_request', error_description: 'Transform algorithm not supported. Only S256 is supported.' });
+      }
+      code = await createAuthCode(dbPool, user.id, client_id, redirect_uri, code_challenge, challengeMethod);
       if (state) stateParam = state;
     }
 
