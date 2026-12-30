@@ -1,0 +1,47 @@
+# Local development. Ports are only reachable from this machine.
+name: oidc-provider
+
+x-app: &app
+  build: .
+  image: oidc-provider:local
+  environment:
+    DATABASE_URL: postgres://oidc:${POSTGRES_PASSWORD:?Copy .env.example to .env}@db:5432/oidc
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: oidc
+      POSTGRES_DB: oidc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db-data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oidc"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    <<: *app
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *app
+    ports: ["127.0.0.1:3000:3000"]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 6s
+      retries: 10
+
+volumes:
+  db-data:
