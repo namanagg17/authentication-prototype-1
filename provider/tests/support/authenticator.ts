@@ -10,17 +10,15 @@ export function createAuthenticator(origin: string, { verifiesUser = true } = {}
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const { x = '', y = '' } = publicKey.export({ format: 'jwk' });
   const id = randomBytes(16);
-  let counter = 0;
 
   const clientData = (type: string, challenge: string) =>
     Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
 
   function authenticatorData(credential?: Buffer): Buffer {
-    counter += 1;
     const head = Buffer.alloc(37);
     createHash('sha256').update(new URL(origin).hostname).digest().copy(head);
     head[32] = USER_PRESENT | (verifiesUser ? USER_VERIFIED : 0) | (credential ? HAS_CREDENTIAL : 0);
-    head.writeUInt32BE(counter, 33);
+    // The use counter stays 0, as synced passkeys report it, so it can't catch a replay.
     return credential ? Buffer.concat([head, credential]) : head;
   }
 
