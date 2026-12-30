@@ -1,0 +1,116 @@
+# Production, on one server. deploy.sh writes the .env file next to this one.
+name: oidc
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: ${LOG_DRIVER:-awslogs}
+    options: { tag: "{{.Name}}" }
+
+x-app: &app
+  <<: *defaults
+  image: ${IMAGE:?}
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://oidc_app:${DB_APP_PASSWORD:?}@db:5432/oidc
+  ISSUER: https://auth.${DOMAIN:?}
+
+services:
+  caddy:
+    <<: *defaults
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { DOMAIN: "${DOMAIN:?}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    depends_on:
+      app: { condition: service_healthy }
+
+  db:
+    <<: *defaults
+    image: postgres:18-alpine
+    # Not published: only the other containers can reach it.
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oidc_app", "-d", "oidc"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["node", "dist/migrate.js"]
+    environment: *app-env
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *app
+    environment:
+      <<: *app-env
+      TRUST_PROXY_HOPS: 1
+      SIGNING_KEYS_PARAMETER: ${SIGNING_KEYS_PARAMETER:-/oidc/signing-keys}
+      EMAIL_FROM: ${EMAIL_FROM:?}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:?}
+      AWS_REGION: ${AWS_REGION:?}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+
+  register-demos:
+    <<: *app
+    restart: "no"
+    environment:
+      <<: *app-env
+      DEMO_A_SECRET: ${DEMO_A_SECRET:?}
+      DEMO_B_SECRET: ${DEMO_B_SECRET:?}
+      DOMAIN: ${DOMAIN:?}
+    command:
+      - sh
+      - -ec
+      - |
+        CLIENT_SECRET="$$DEMO_A_SECRET" node dist/cli/register-client.js --id demo-a --name "Demo app A" --redirect "https://demo-a.$$DOMAIN/callback" --post-logout "https://demo-a.$$DOMAIN/"
+        CLIENT_SECRET="$$DEMO_B_SECRET" node dist/cli/register-client.js --id demo-b --name "Demo app B" --redirect "https://demo-b.$$DOMAIN/callback" --post-logout "https://demo-b.$$DOMAIN/"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  demo-a: &demo
+    <<: *app
+    command: ["node", "dist/demo-app/server.js"]
+    environment: &demo-env
+      ISSUER: https://auth.${DOMAIN:?}
+      CLIENT_ID: demo-a
+      CLIENT_SECRET: ${DEMO_A_SECRET:?}
+      APP_NAME: Demo app A
+      APP_URL: https://demo-a.${DOMAIN:?}
+      OTHER_APP_URL: https://demo-b.${DOMAIN:?}
+      PORT: 3000
+    depends_on:
+      register-demos: { condition: service_completed_successfully }
+
+  demo-b:
+    <<: *demo
+    environment:
+      <<: *demo-env
+      CLIENT_ID: demo-b
+      CLIENT_SECRET: ${DEMO_B_SECRET:?}
+      APP_NAME: Demo app B
+      APP_URL: https://demo-b.${DOMAIN:?}
+      OTHER_APP_URL: https://demo-a.${DOMAIN:?}
+
+volumes:
+  db-data:
+  caddy-data:

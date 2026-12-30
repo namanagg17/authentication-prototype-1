@@ -6,6 +6,7 @@
 !src
 !migrations
 !public
+!deploy
 **/.DS_Store
 **/*.pem
 **/*.key

@@ -1,0 +1,366 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One small server for the OpenID Connect provider, with backups, alarms and deploys from GitHub.
+
+Parameters:
+  Domain:
+    Type: String
+    Description: Your domain, such as example.com. The provider runs at auth.<domain>.
+    AllowedPattern: "[a-z0-9.-]+\\.[a-z]+"
+  AlertEmail:
+    Type: String
+    Description: Receives budget and security alerts.
+  ContactEmail:
+    Type: String
+    Description: Public. Shown on the privacy page.
+  ImageId:
+    # A fixed ID, not "latest": a newer one would replace the server and its data.
+    Type: AWS::EC2::Image::Id
+    Description: Amazon Linux 2023 for ARM. infra/README.md shows how to look it up.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+  GitHubRepo:
+    Type: String
+    Default: namanagg17/authentication-prototype-1
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 5
+  CreateGitHubProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: Choose false if this AWS account already trusts GitHub's sign-in provider.
+
+Conditions:
+  CreateGitHubProvider: !Equals [!Ref CreateGitHubProvider, "true"]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties: { CidrBlock: 10.0.0.0/24, EnableDnsHostnames: true }
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Vpc, CidrBlock: 10.0.0.0/26 }
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  SubnetRoute:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref RouteTable }
+
+  # No SSH. Use Session Manager to get a shell.
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Web traffic only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Redirects to HTTPS }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+        - { IpProtocol: udp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTP/3 }
+
+  Address:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties: { Domain: vpc }
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Address.AllocationId, InstanceId: !Ref Server }
+
+  Server:
+    Type: AWS::EC2::Instance
+    # The database lives on this server, so a template change must never delete it.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ServerProfile
+      DisableApiTermination: true
+      NetworkInterfaces:
+        # A public address from the start: the setup below needs to download Docker.
+        - { DeviceIndex: "0", SubnetId: !Ref Subnet, GroupSet: [!Ref SecurityGroup], AssociatePublicIpAddress: true }
+      BlockDeviceMappings:
+        - { DeviceName: /dev/xvda, Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true } }
+      # Containers are one network hop further away, so they need a limit of 2.
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 2 }
+      Tags: [{ Key: Name, Value: oidc-provider }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          dnf install -y docker
+          plugins=/usr/local/lib/docker/cli-plugins
+          mkdir -p $plugins /opt/oidc/releases
+          curl -fsSL -o $plugins/docker-compose https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64
+          echo "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce  $plugins/docker-compose" | sha256sum -c
+          chmod +x $plugins/docker-compose
+          cat > /etc/docker/daemon.json <<'JSON'
+          {"log-driver": "awslogs", "log-opts": {"awslogs-region": "${AWS::Region}", "awslogs-group": "${LogGroup}"}}
+          JSON
+          systemctl enable --now docker
+          cat > /opt/oidc/config.env <<'ENV'
+          DOMAIN=${Domain}
+          AWS_REGION=${AWS::Region}
+          EMAIL_FROM=no-reply@${Domain}
+          CONTACT_EMAIL=${ContactEmail}
+          BACKUP_BUCKET=${BackupBucket}
+          ENV
+          cat > /etc/systemd/system/oidc-backup.service <<'UNIT'
+          [Service]
+          Type=oneshot
+          EnvironmentFile=/opt/oidc/config.env
+          ExecStart=/opt/oidc/current/backup.sh
+          UNIT
+          cat > /etc/systemd/system/oidc-backup.timer <<'UNIT'
+          [Timer]
+          OnCalendar=*-*-* 20:30:00 UTC
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now oidc-backup.timer
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: provider
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/oidc/*
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: "*"
+                Condition: { StringEquals: { "ses:FromAddress": !Sub "no-reply@${Domain}" } }
+              # Can add backups, but not read or delete them.
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${BackupBucket.Arn}/*
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogGroup.Arn
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+                Resource: !GetAtt Repository.Arn
+  # AmazonSSMManagedInstanceCore allows ssm:GetParameter on everything. This narrows it.
+  ServerDenyOtherParameters:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref ServerRole
+      PolicyName: only-own-parameters
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Deny
+            Action: [ssm:GetParameter, ssm:GetParameters]
+            NotResource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/oidc/*
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref ServerRole] }
+
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: oidc-provider
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":5},"action":{"type":"expire"}}]}'
+
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      LifecycleConfiguration:
+        # The privacy page promises 14 days.
+        Rules: [{ Id: expire, Status: Enabled, ExpirationInDays: 14 }]
+
+  EmailIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties: { EmailIdentity: !Ref Domain }
+
+  # GitHub signs in with its own short-lived tokens, so no AWS keys are stored there.
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateGitHubProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com" }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                # Only pushes to main. Pull requests and forks don't match.
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt Repository.Arn
+              # One fixed script on one server, not any command.
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${DeployDocument}
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}
+              - Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"
+  DeployDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      DocumentType: Command
+      TargetType: /AWS::EC2::Instance
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: "2.2"
+        description: Deploys one version of the provider
+        parameters:
+          Tag: { type: String, description: The git commit to deploy, allowedPattern: "^[0-9a-f]{40}$" }
+        mainSteps:
+          - action: aws:runShellScript
+            name: deploy
+            inputs:
+              timeoutSeconds: "600"
+              runCommand:
+                - set -eu
+                - !Sub image=${Repository.RepositoryUri}:{{ Tag }}
+                - !Sub export AWS_REGION=${AWS::Region}
+                - aws ecr get-login-password | docker login --username AWS --password-stdin "${image%%/*}"
+                - docker pull --quiet "$image"
+                # deploy.sh comes from the image it deploys.
+                - docker run --rm --entrypoint cat "$image" /app/deploy/deploy.sh > /opt/oidc/deploy.sh
+                - bash /opt/oidc/deploy.sh "$image"
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    # Security logs contain IP addresses. The privacy page promises 90 days.
+    Properties: { LogGroupName: /oidc-provider, RetentionInDays: 90 }
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }]
+  ReplayFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      # Visitors replay tokens on the demo page all the time, so those don't count.
+      FilterPattern: '{ $.securityEvent = "refresh_token_replayed" && $.clientId != "replay-demo" }'
+      MetricTransformations: [{ MetricNamespace: OidcProvider, MetricName: TokenReplays, MetricValue: "1" }]
+  ReplayAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A real user's refresh token was used twice. Look in security_events.
+      Namespace: OidcProvider
+      MetricName: TokenReplays
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  ErrorFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '?"Unhandled request error" ?"Health check failed" ?"Cleanup failed"'
+      MetricTransformations: [{ MetricNamespace: OidcProvider, MetricName: Errors, MetricValue: "1" }]
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The provider logged several errors within 5 minutes.
+      Namespace: OidcProvider
+      MetricName: Errors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  ServerAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The server is failing its AWS health checks.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions: [{ Name: InstanceId, Value: !Ref Server }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  ServerAddress:
+    Description: Point auth, demo-a and demo-b on your domain at this address (A records).
+    Value: !Ref Address
+  DkimRecord1: { Value: !Sub "${EmailIdentity.DkimDNSTokenName1} CNAME ${EmailIdentity.DkimDNSTokenValue1}" }
+  DkimRecord2: { Value: !Sub "${EmailIdentity.DkimDNSTokenName2} CNAME ${EmailIdentity.DkimDNSTokenValue2}" }
+  DkimRecord3: { Value: !Sub "${EmailIdentity.DkimDNSTokenName3} CNAME ${EmailIdentity.DkimDNSTokenValue3}" }
+  DeployRoleArn: { Description: GitHub variable AWS_DEPLOY_ROLE, Value: !GetAtt DeployRole.Arn }
+  RepositoryUri: { Description: GitHub variable ECR_REPOSITORY, Value: !GetAtt Repository.RepositoryUri }
+  InstanceId: { Description: GitHub variable EC2_INSTANCE, Value: !Ref Server }
+  DeployDocumentName: { Description: GitHub variable DEPLOY_DOCUMENT, Value: !Ref DeployDocument }

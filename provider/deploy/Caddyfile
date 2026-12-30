@@ -1,0 +1,20 @@
+# Caddy gets and renews the HTTPS certificates by itself.
+(app) {
+	encode gzip
+	request_body {
+		max_size 100KB
+	}
+	reverse_proxy {args[0]}:3000
+}
+
+auth.{$DOMAIN} {
+	import app app
+}
+
+demo-a.{$DOMAIN} {
+	import app demo-a
+}
+
+demo-b.{$DOMAIN} {
+	import app demo-b
+}

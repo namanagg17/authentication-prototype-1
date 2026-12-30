@@ -63,3 +63,51 @@ jobs:
       - run: curl --fail --silent --show-error http://127.0.0.1:3000/healthz
       - if: failure()
         run: docker compose --env-file .env.example logs
+
+  # Needs the repository variables from infra/README.md. Until they exist, it is skipped.
+  deploy:
+    needs: [test, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    concurrency: { group: provider-deploy, cancel-in-progress: false }
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: ${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+      INSTANCE: ${{ vars.EC2_INSTANCE }}
+      DOCUMENT: ${{ vars.DEPLOY_DOCUMENT }}
+      ISSUER: ${{ vars.ISSUER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      - name: Build and push the image
+        run: |
+          # Tags can't be overwritten, so a re-run reuses the image it pushed before.
+          if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            docker build --tag "$IMAGE" .
+            docker push --quiet "$IMAGE"
+          fi
+      - name: Deploy and wait
+        run: |
+          id="$(aws ssm send-command --instance-ids "$INSTANCE" --document-name "$DOCUMENT" \
+            --parameters "Tag=$GITHUB_SHA" --query Command.CommandId --output text)"
+          for _ in $(seq 1 120); do
+            sleep 5
+            status="$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query Status --output text 2> /dev/null || echo Pending)"
+            case "$status" in Pending | InProgress | Delayed) ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          test "$status" = Success
+      - name: Check the live site
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "$ISSUER/healthz"
+          test "$(curl --fail --silent "$ISSUER/.well-known/openid-configuration" | jq -r .issuer)" = "$ISSUER"

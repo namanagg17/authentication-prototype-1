@@ -1,0 +1,20 @@
+name: Uptime
+
+# GitHub emails the person who last edited this schedule when a run fails.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    # Skipped until the ISSUER variable exists, which means the site is live.
+    if: vars.ISSUER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ISSUER: ${{ vars.ISSUER }}
+    steps:
+      - run: curl --fail --silent --show-error --max-time 10 --retry 3 --retry-delay 20 --retry-all-errors "$ISSUER/healthz"
