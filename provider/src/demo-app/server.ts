@@ -9,7 +9,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { parseEnv } from '../config.js';
 import { randomToken, safeEqual } from '../crypto.js';
-import { html } from '../html.js';
+import { failedPage, signedInPage, signedOutPage, type DemoApp, type SignedInUser } from './pages.js';
 
 const MAX_STORED = 10_000;
 const PENDING_MS = 10 * 60_000;
@@ -27,6 +27,12 @@ const env = parseEnv(
   }),
   process.env,
 );
+const demoApp: DemoApp = {
+  name: env.APP_NAME,
+  clientId: env.CLIENT_ID,
+  issuer: env.ISSUER,
+  otherAppUrl: env.OTHER_APP_URL,
+};
 const callbackUrl = `${env.APP_URL}/callback`;
 const jwks = createRemoteJWKSet(new URL(`${env.ISSUER}/.well-known/jwks.json`));
 
@@ -43,9 +49,7 @@ interface Pending {
   readonly nonce: string;
   readonly verifier: string;
 }
-interface AppSession {
-  readonly name: string;
-  readonly email: string;
+interface AppSession extends SignedInUser {
   readonly idToken: string;
   readonly refreshToken: string;
   readonly renewAt: number;
@@ -126,12 +130,6 @@ async function currentSession(id: string | undefined): Promise<AppSession | unde
   return sessions.get(id);
 }
 
-function page(body: ReturnType<typeof html>): string {
-  return html`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>${env.APP_NAME}</title>
-<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head><body><main><h1>${env.APP_NAME}</h1>${body}</main></body></html>`.value;
-}
-
 const app = express();
 app.use(
   helmet({
@@ -143,22 +141,19 @@ app.get('/style.css', (_req, res) => {
   res.sendFile('style.css', { root: 'public' });
 });
 
+app.get('/demo-app.css', (_req, res) => {
+  res.sendFile('demo-app.css', { root: 'public' });
+});
+
 app.get('/icon.svg', (_req, res) => {
   res.sendFile('icon.svg', { root: 'public' });
 });
 
 app.get('/', async (req, res) => {
   const session = await currentSession(readId(req));
-  res.set('Cache-Control', 'no-store').send(
-    page(
-      session
-        ? html`<p>Hello, <strong>${session.name}</strong>. You're signed in as ${session.email}.</p>
-<p>Now open <a href="${env.OTHER_APP_URL}">the other app</a> and sign in there. It won't ask for a code.</p>
-<form method="post" action="/logout"><button class="secondary">Sign out</button></form>`
-        : html`<p>This demo app never sees how you sign in. It sends you to <a href="${env.ISSUER}">the provider</a> and gets back a signed ID token.</p>
-<p><a class="button" href="/login">Sign in</a></p>`,
-    ),
-  );
+  res
+    .set('Cache-Control', 'no-store')
+    .send(session ? signedInPage(demoApp, session) : signedOutPage(demoApp));
 });
 
 app.get('/login', (_req, res) => {
@@ -211,6 +206,8 @@ async function finishSignIn(req: Request): Promise<AppSession | undefined> {
   return {
     name: user.name,
     email: user.email,
+    subject: user.sub,
+    authTime: typeof payload.auth_time === 'number' ? payload.auth_time : undefined,
     idToken: tokens.id_token,
     refreshToken: tokens.refresh_token,
     renewAt: Date.now() + tokens.expires_in * 1000,
@@ -223,7 +220,7 @@ app.get('/callback', async (req, res) => {
     return undefined;
   });
   if (!session) {
-    res.status(400).send(page(html`<p class="error">Sign-in didn't finish.</p><p><a href="/login">Try again</a></p>`));
+    res.status(400).send(failedPage(demoApp));
     return;
   }
   const id = randomToken();

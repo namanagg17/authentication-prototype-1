@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import helmet from 'helmet';
+import { PUBLIC_DIR } from './assets.js';
 import type { Context } from './context.js';
 import type { Queryable } from './db.js';
 import { privacyPage } from './account-pages.js';
@@ -12,7 +13,6 @@ import { loginRoutes } from './routes/login.js';
 import { oidcRoutes } from './routes/oidc.js';
 import { passkeyRoutes } from './routes/passkeys.js';
 
-const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
 const VENDOR_DIR = fileURLToPath(
   new URL('../node_modules/@simplewebauthn/browser/dist/bundle', import.meta.url),
 );
@@ -94,9 +94,20 @@ export function createApp(context: Context): Express {
   });
 
   app.use('/static/vendor', express.static(VENDOR_DIR, { index: false, maxAge: '1h' }));
-  app.use('/static', express.static(PUBLIC_DIR, { index: false, maxAge: '1h' }));
+  app.use(
+    '/static',
+    express.static(PUBLIC_DIR, {
+      index: false,
+      maxAge: '1h',
+      // Files that scripts import have no version in their address, so browsers must check those.
+      setHeaders: (res) => {
+        if (!res.req.url?.includes('?v=')) res.setHeader('Cache-Control', 'no-cache');
+      },
+    }),
+  );
   app.get('/', async (req, res) => {
-    res.send(homePage(Boolean(await currentSession(context, req))));
+    const signedIn = Boolean(await currentSession(context, req));
+    res.send(homePage({ signedIn, demoAppUrls: config.demoAppUrls }));
   });
   app.get('/privacy', (_req, res) => {
     res.send(privacyPage(config.contactEmail));

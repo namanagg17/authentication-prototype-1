@@ -21,9 +21,7 @@ export function accountRoutes(context: Context): Router {
     return session;
   }
 
-  router.get('/account', async (req, res) => {
-    const session = await requireSession(req, res);
-    if (!session) return;
+  async function renderAccount(session: Session, nameError?: string): Promise<string> {
     const [sessions, passkeys] = await Promise.all([
       db.query<AccountData['sessions'][number]>(
         `SELECT id, user_agent AS "userAgent", auth_time AS "authTime" FROM sessions
@@ -36,7 +34,12 @@ export function accountRoutes(context: Context): Router {
         [session.userId],
       ),
     ]);
-    res.send(accountPage({ session, sessions: sessions.rows, passkeys: passkeys.rows }));
+    return accountPage({ session, sessions: sessions.rows, passkeys: passkeys.rows, nameError });
+  }
+
+  router.get('/account', async (req, res) => {
+    const session = await requireSession(req, res);
+    if (session) res.send(await renderAccount(session));
   });
 
   router.get('/account/delete', async (req, res) => {
@@ -50,9 +53,11 @@ export function accountRoutes(context: Context): Router {
     const session = await requireSession(req, res);
     if (!session) return;
     const name = displayName.safeParse((req.body as { name?: unknown } | undefined)?.name);
-    if (name.success) {
-      await db.query('UPDATE users SET display_name = $2 WHERE id = $1', [session.userId, name.data]);
+    if (!name.success) {
+      res.status(400).send(await renderAccount(session, 'Enter a name of 1 to 80 characters.'));
+      return;
     }
+    await db.query('UPDATE users SET display_name = $2 WHERE id = $1', [session.userId, name.data]);
     res.redirect(303, '/account');
   });
 

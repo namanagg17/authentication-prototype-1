@@ -22,21 +22,29 @@ function connect(container, run) {
   const button = container.querySelector('button');
   const errorNote = container.querySelector('.error');
   container.hidden = false;
+  const showError = (...content) => {
+    errorNote.replaceChildren(...content);
+    errorNote.hidden = false;
+  };
   button.addEventListener('click', async () => {
     button.disabled = true;
     errorNote.hidden = true;
     try {
       window.location.assign((await run()).next);
     } catch (error) {
-      if (error.message === 'sign_in_again') {
-        window.location.assign('/login');
-        return;
-      }
       button.disabled = false;
+      // Disabling a button drops its focus.
+      if (document.activeElement === document.body) button.focus();
       // The person closed the browser's passkey window. That needs no message.
       if (error.name === 'NotAllowedError') return;
-      errorNote.textContent = MESSAGES[error.message] ?? "The passkey didn't work. Please try again.";
-      errorNote.hidden = false;
+      if (error.message === 'sign_in_again') {
+        const link = document.createElement('a');
+        link.href = '/login';
+        link.textContent = 'Sign in again';
+        showError(link, ' first. Adding a passkey needs a sign-in from the last 10 minutes.');
+        return;
+      }
+      showError(MESSAGES[error.message] ?? "The passkey didn't work. Please try again.");
     }
   });
 }

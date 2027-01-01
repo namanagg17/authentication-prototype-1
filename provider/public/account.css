@@ -1,0 +1,52 @@
+/* Account, delete-account and privacy pages. Loaded after style.css. */
+
+/* Title and help text on the left, controls or text on the right; stacked on small screens. */
+.account-section, .privacy-section { display: grid; gap: 0.9rem 2.5rem; margin-top: 2.25rem; }
+.account-section > *, .privacy-section > * { min-width: 0; }
+.account-section h2, .privacy-section h2 { margin: 0; }
+.account-intro p { margin: 0.3rem 0 0; color: var(--muted); font-size: 0.925rem; }
+@media (min-width: 46rem) {
+  .account-section, .privacy-section { grid-template-columns: 14rem minmax(0, 1fr); }
+}
+
+/* Account */
+.account-identity { margin: 0; color: var(--muted); }
+.account-identity strong { display: block; color: var(--text); font-size: 1.15rem; line-height: 1.4; overflow-wrap: anywhere; }
+.account-panel { padding: 1.15rem 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: 0.875rem; }
+.account-panel label { margin-top: 0; }
+.account-name { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.account-name input { flex: 1 1 13rem; width: auto; min-width: 0; }
+.account-detail { color: var(--muted); font-size: 0.925rem; }
+
+.account-list { margin: 0; padding: 0; list-style: none; }
+.account-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--line); }
+.account-list li:first-child { padding-top: 0; }
+.account-list li:last-child { padding-bottom: 0; border-bottom: 0; }
+.account-item { flex: 1 1 10.5rem; min-width: 0; font-variant-numeric: tabular-nums; }
+.account-item time { white-space: nowrap; }
+.account-item strong, .account-item .account-detail { display: block; }
+.account-list form { flex: none; }
+.account-list button { min-height: 2.5rem; padding: 0.4rem 0.85rem; font-size: 0.925rem; }
+.account-current { flex: none; padding: 0.2rem 0.6rem; color: var(--accent); background: var(--tint); border-radius: var(--radius); font-size: 0.875rem; font-weight: 600; }
+.account-empty { margin: 0; }
+.account-empty .account-detail { display: block; margin-top: 0.2rem; }
+
+.account-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.15rem; }
+.account-list + .account-actions { padding-top: 1.15rem; border-top: 1px solid var(--line); }
+.account-actions > p { flex-basis: 100%; margin: 0; }
+
+.account-delete { margin-top: 3.5rem; padding-top: 2.25rem; border-top: 1px solid var(--field); }
+.account-danger { color: var(--bad); background: var(--panel); border-color: var(--bad); }
+.account-danger:hover { background: var(--bad-tint); filter: none; }
+
+/* Delete confirmation */
+.account-consequence strong { overflow-wrap: anywhere; }
+.account-keep { width: 100%; margin-top: 0.75rem; }
+
+/* Privacy */
+.privacy-section { padding-top: 1.75rem; margin-top: 1.75rem; border-top: 1px solid var(--line); line-height: 1.65; }
+.privacy-section p { margin: 0; }
+.privacy-section ul { margin: 0 0 1.1rem; padding-left: 1.15rem; }
+.privacy-section li + li { margin-top: 0.5rem; }
+.privacy-section li::marker { color: var(--muted); }
+.privacy-section a { overflow-wrap: anywhere; }

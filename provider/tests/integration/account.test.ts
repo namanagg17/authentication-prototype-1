@@ -113,7 +113,16 @@ describe('account page', () => {
     const { text } = await browser.get('/account').expect(200);
 
     expect(text).toContain('&lt;img src=x&gt;');
-    expect(text).not.toContain('<img');
+    expect(text).not.toContain('<img src=x');
+  });
+
+  test('explains why an empty name was not saved', async () => {
+    const browser = h.newBrowser();
+    await h.signIn(browser);
+
+    const { text } = await postForm(browser, '/account/name', { name: '   ' }).expect(400);
+
+    expect(text).toMatch(/<input id="name"[^>]* aria-describedby="error" aria-invalid="true"/);
   });
 
   test('sign out everywhere ends every browser and every app', async () => {

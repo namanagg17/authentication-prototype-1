@@ -2,6 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp, handleError } from '../../src/app.js';
+import { assetUrl } from '../../src/assets.js';
 import type { Context } from '../../src/context.js';
 
 function appWithDatabase(query: () => Promise<unknown>) {
@@ -44,6 +45,16 @@ describe('app', () => {
     for (let i = 0; i < 5; i += 1) await request(app).get('/healthz');
 
     expect(query).toHaveBeenCalledOnce();
+  });
+
+  test('only versioned files are cached without checking', async () => {
+    const app = appWithDatabase(() => Promise.resolve());
+
+    const versioned = await request(app).get(assetUrl('style.css'));
+    const imported = await request(app).get('/static/key-art.js');
+
+    expect(versioned.headers['cache-control']).toContain('max-age=3600');
+    expect(imported.headers['cache-control']).toBe('no-cache');
   });
 
   test('sends security headers and does not advertise Express', async () => {

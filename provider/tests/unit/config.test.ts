@@ -20,6 +20,16 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DATABASE_URL, PORT })).toThrow(/PORT/);
   });
 
+  test('reads the demo app addresses as a list', () => {
+    const DEMO_APP_URLS = 'https://a.example,https://b.example';
+
+    expect(loadConfig({ DATABASE_URL, DEMO_APP_URLS }).demoAppUrls).toEqual(['https://a.example', 'https://b.example']);
+  });
+
+  test('rejects a demo app address that could run a script', () => {
+    expect(() => loadConfig({ DATABASE_URL, DEMO_APP_URLS: 'javascript:alert(1)' })).toThrow(/DEMO_APP_URLS/);
+  });
+
   test('does not leak the password when DATABASE_URL is invalid', () => {
     expect(() => loadConfig({ DATABASE_URL: 'mysql://user:hunter2@localhost/app' })).toThrow(
       /^(?!.*hunter2).*DATABASE_URL.*$/,

@@ -56,7 +56,7 @@ export function loginRoutes(context: Context): Router {
     const requestId = (await loadRequest(db, body.data?.request))?.id;
     const email = emailSchema.safeParse(body.data?.email);
     if (!email.success) {
-      res.status(400).send(loginPage({ requestId, error: 'Enter a valid email address.' }));
+      res.status(400).send(loginPage({ requestId, email: body.data?.email, error: 'Enter a valid email address.', invalid: true }));
       return;
     }
     // Every limit always counts, and none depends on whether an account exists.
@@ -97,7 +97,7 @@ export function loginRoutes(context: Context): Router {
         result.kind === 'wrong'
           ? "That code isn't right."
           : 'This code has expired or was tried too often. Ask for a new one.';
-      res.status(400).send(codePage({ error }));
+      res.status(400).send(codePage({ error, invalid: true }));
       return;
     }
     clearCookie(res, issuer, 'login');

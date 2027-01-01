@@ -1,0 +1,75 @@
+/* The stolen-token demo. */
+.demo-intro { max-width: 44rem; padding-top: clamp(1.25rem, 4vh, 2.5rem); }
+.demo-intro h1 { font-size: clamp(1.9rem, 5vw, 2.5rem); letter-spacing: -0.025em; }
+#demo h2, .demo-why h2 { margin-top: 0; }
+
+/* What to do next */
+.demo-next { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin: 1.5rem 0 1.25rem; }
+.demo-next button { min-width: 9.5rem; }
+.demo-next #hint { flex: 1 1 18rem; min-height: 3.1em; margin: 0; display: flex; align-items: center; font-weight: 600; }
+.demo-ended #hint { color: var(--bad); }
+
+/* The two sides */
+.demo-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 1rem; }
+.demo-side {
+  display: flex; flex-direction: column; min-width: 0; padding: 1.25rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 0.875rem;
+}
+.demo-ended .demo-side { border-color: var(--bad); }
+.demo-side .hint { margin-bottom: 0.75rem; }
+.demo-slot {
+  display: grid; place-items: center; height: 6.5rem; padding: 0.75rem;
+  background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.demo-slot p { margin: 0; color: var(--muted); }
+.demo-slot .demo-key { width: min(17rem, 100%); }
+.demo-held { min-height: 4.6em; margin: 0.75rem 0 1rem; }
+.demo-side button { margin-top: auto; align-self: start; }
+.demo-note { display: block; color: var(--muted); font-size: 0.925rem; }
+
+/* Keys: filled = current, outline = used, struck through = cancelled */
+.demo-key { display: block; width: 100%; height: auto; overflow: visible; }
+.demo-key path { fill: none; fill-rule: evenodd; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.demo-key-current path { fill: var(--brass-fill); stroke: var(--brass); }
+.demo-key-cancelled path { fill: var(--bad-tint); stroke: var(--bad); }
+.demo-key-cancelled .demo-strike { stroke-width: 2.5; stroke-linecap: round; }
+.demo-key-new { animation: demo-cut 0.4s ease-out; }
+@keyframes demo-cut { from { clip-path: inset(-5% 100% -5% 0); } to { clip-path: inset(-5% -5% -5% 0); } }
+
+/* Grace window */
+.demo-grace { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.5rem 1.25rem; margin: 1.25rem 0 2.25rem; }
+.demo-grace h2, .demo-grace p { margin: 0; }
+.demo-grace h2 { font-size: 1rem; }
+.demo-grace p { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+.demo-grace progress {
+  appearance: none; width: 100%; height: 0.75rem; overflow: hidden;
+  background: var(--sunken); border: 1px solid var(--field); border-radius: 0.375rem;
+}
+.demo-grace progress::-webkit-progress-bar { background: var(--sunken); }
+.demo-grace progress::-webkit-progress-value { background: var(--brass); }
+.demo-grace progress::-moz-progress-bar { background: var(--brass); }
+
+/* Token family and answers */
+.demo-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 2rem; }
+.demo-records section { min-width: 0; }
+.demo-tokens, .demo-log { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.demo-tokens li, .demo-log li { padding: 0.85rem 0; border-bottom: 1px solid var(--line); }
+.demo-tokens li:not(.demo-empty) { display: grid; grid-template-columns: 7rem 1fr auto; align-items: center; gap: 0.25rem 1rem; }
+.demo-empty { color: var(--muted); }
+.demo-state-current { color: var(--brass); }
+.demo-state-used { color: var(--muted); }
+.demo-state-cancelled, .demo-outcome-bad { color: var(--bad); }
+.demo-outcome-good { color: var(--accent); }
+.demo-outcome-grace { color: var(--brass); }
+.demo-log p { margin: 0.15rem 0 0; }
+.demo-why { max-width: 44rem; margin: 2.5rem 0 1rem; }
+
+@media (min-width: 48rem) {
+  .demo-grace { grid-template-columns: auto minmax(8rem, 18rem) 1fr; }
+  .demo-grace p { grid-column: auto; }
+}
+@media (max-width: 26rem) {
+  .demo-tokens li:not(.demo-empty) { grid-template-columns: 5rem 1fr; }
+  .demo-state { grid-column: 2; }
+  .demo-side button { align-self: stretch; }
+}

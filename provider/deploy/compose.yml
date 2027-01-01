@@ -65,6 +65,7 @@ services:
       SMTP_HOST: ${SMTP_HOST:?}
       SMTP_PASSWORD: ${SMTP_PASSWORD:?}
       CONTACT_EMAIL: ${CONTACT_EMAIL:?}
+      DEMO_APP_URLS: https://demo-a.${DOMAIN:?},https://demo-b.${DOMAIN:?}
       AWS_REGION: ${AWS_REGION:?}
     depends_on:
       migrate: { condition: service_completed_successfully }

@@ -1,0 +1,79 @@
+/* The demo apps. Each theme replaces the shared colours and arranges the same page differently. */
+
+/* App A: blue, square, with a bar across the top. */
+.demo-app-a {
+  --bg: light-dark(#ffffff, #10141b);
+  --panel: light-dark(#ffffff, #181e28);
+  --sunken: light-dark(#f3f6fb, #141922);
+  --text: light-dark(#151c28, #e5eaf2);
+  --muted: light-dark(#525e70, #a0abbc);
+  --line: light-dark(#d0d8e4, #2d3746);
+  --field: light-dark(#76839a, #6f7d93);
+  --accent: light-dark(#1f4e9e, #94b8f5);
+  --on-accent: light-dark(#ffffff, #0f1a2c);
+  --tint: light-dark(#e8eff9, #1b2a42);
+  --bar: light-dark(#1f4e9e, #1b2f54);
+  --radius: 0.125rem;
+}
+/* App B: plum, round, with a column down the side. */
+.demo-app-b {
+  --bg: light-dark(#f7f3f6, #171217);
+  --panel: light-dark(#ffffff, #211a20);
+  --sunken: light-dark(#f2ecf0, #1c161b);
+  --text: light-dark(#241a22, #efe6ec);
+  --muted: light-dark(#675763, #b5a4b0);
+  --line: light-dark(#dfd3dc, #40333d);
+  --field: light-dark(#8c7887, #88757f);
+  --accent: light-dark(#85366f, #e6a3d2);
+  --on-accent: light-dark(#ffffff, #2a1123);
+  --tint: light-dark(#f1e0ec, #38222f);
+  --radius: 1rem;
+}
+.demo-app-b .button, .demo-app-b button { border-radius: 2rem; }
+
+/* Frame */
+.demo-app-brand { display: inline-flex; align-items: center; gap: 0.7rem; color: inherit; font-size: 1.1rem; font-weight: 700; text-decoration: none; }
+.demo-app-brand svg { flex: none; }
+.demo-app-label { margin: 0; font-size: 0.925rem; }
+.demo-app-main { width: 100%; min-width: 0; padding: 2rem 1.25rem; overflow-wrap: anywhere; }
+.demo-app-main h1 { font-size: clamp(1.75rem, 5vw, 2.25rem); }
+.demo-app-footer { padding: 1.5rem 1.25rem; color: var(--muted); font-size: 0.925rem; }
+
+.demo-app-a .demo-app-header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1.5rem;
+  padding: 0.9rem max(1.25rem, (100% - 42rem) / 2); color: #ffffff; background: var(--bar);
+}
+.demo-app-a .demo-app-header :focus-visible { outline-color: #ffffff; }
+.demo-app-a .demo-app-brand svg { outline: 1px solid #ffffff; }
+.demo-app-a .demo-app-main, .demo-app-a .demo-app-footer { width: min(44.5rem, 100%); margin-inline: auto; }
+
+.demo-app-b .demo-app-header { padding: 1.5rem 1.25rem; background: var(--tint); }
+.demo-app-b .demo-app-label { margin-top: 0.75rem; color: var(--muted); }
+@media (min-width: 52rem) {
+  .demo-app-b { display: grid; grid-template: 1fr auto / 17rem minmax(0, 1fr); }
+  .demo-app-b .demo-app-header { grid-row: 1 / -1; padding: 3rem 2rem; }
+  .demo-app-b .demo-app-brand { flex-direction: column; align-items: flex-start; font-size: 1.35rem; }
+  .demo-app-b .demo-app-brand svg { width: 4rem; height: 4rem; }
+  .demo-app-b .demo-app-main { max-width: 46rem; margin: 0; padding: 3rem; }
+  .demo-app-b .demo-app-footer { padding: 1.5rem 3rem; }
+}
+
+/* Content */
+.demo-app-lead { max-width: 36rem; font-size: 1.1rem; }
+.demo-app-note { color: var(--muted); font-size: 0.925rem; font-weight: 400; }
+.demo-app-steps, .demo-app-checks { margin: 0; padding-left: 1.4rem; }
+.demo-app-steps li, .demo-app-checks li { margin-bottom: 0.5rem; }
+.demo-app-steps ::marker { color: var(--accent); font-weight: 700; }
+.demo-app-next { margin: 1.75rem 0; padding: 1.25rem; background: var(--tint); border-radius: var(--radius); }
+.demo-app-next h2 { margin-top: 0; }
+.demo-app-next > :last-child { margin-bottom: 0; }
+.demo-app-a .demo-app-next { border-left: 4px solid var(--accent); }
+
+.demo-app-facts { margin: 0.75rem 0 0; border-top: 1px solid var(--line); }
+.demo-app-facts dt { padding-top: 0.7rem; font-weight: 600; }
+.demo-app-facts dd { margin: 0; padding-bottom: 0.7rem; border-bottom: 1px solid var(--line); }
+.demo-app-facts dd .demo-app-note { display: block; }
+@media (min-width: 36rem) {
+  .demo-app-facts { display: grid; grid-template-columns: 12rem minmax(0, 1fr); }
+  .demo-app-facts dt, .demo-app-facts dd { padding-block: 0.7rem; border-bottom: 1px solid var(--line); }
+}

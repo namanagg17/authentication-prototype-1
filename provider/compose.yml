@@ -4,7 +4,7 @@ name: oidc-provider
 x-app: &app
   build: .
   image: oidc-provider:local
-  environment:
+  environment: &app-env
     DATABASE_URL: postgres://oidc:${POSTGRES_PASSWORD:?Copy .env.example to .env}@db:5432/oidc
     ISSUER: http://localhost:3000
     SIGNING_KEYS_FILE: /keys/dev.json
@@ -40,6 +40,9 @@ services:
 
   app:
     <<: *app
+    environment:
+      <<: *app-env
+      DEMO_APP_URLS: http://localhost:3001,http://localhost:3002
     # 3001 and 3002 belong to the demo apps, which share this network.
     ports: ["127.0.0.1:3000:3000", "127.0.0.1:3001:3001", "127.0.0.1:3002:3002"]
     init: true

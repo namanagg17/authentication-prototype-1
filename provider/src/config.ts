@@ -18,6 +18,12 @@ const envSchema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   // Shown on the privacy page for questions and security reports.
   CONTACT_EMAIL: z.email().optional(),
+  // The demo apps to link from the home page, separated by commas.
+  DEMO_APP_URLS: z
+    .string()
+    .transform((value) => value.split(','))
+    .pipe(z.array(z.url({ protocol: /^https?$/ })))
+    .optional(),
 });
 
 export interface Config {
@@ -26,6 +32,7 @@ export interface Config {
   readonly issuer: string;
   readonly trustProxyHops: number;
   readonly contactEmail?: string | undefined;
+  readonly demoAppUrls?: readonly string[] | undefined;
 }
 
 export function parseEnv<T extends z.ZodType>(schema: T, env: NodeJS.ProcessEnv): z.output<T> {
@@ -46,5 +53,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     issuer: parsed.ISSUER,
     trustProxyHops: parsed.TRUST_PROXY_HOPS,
     contactEmail: parsed.CONTACT_EMAIL,
+    demoAppUrls: parsed.DEMO_APP_URLS,
   };
 }

@@ -9,5 +9,5 @@ export interface Context {
   readonly keys: KeyStore;
   readonly sendEmail: SendEmail;
   readonly issuer: string;
-  readonly config: Pick<Config, 'trustProxyHops' | 'contactEmail'>;
+  readonly config: Pick<Config, 'trustProxyHops' | 'contactEmail' | 'demoAppUrls'>;
 }
