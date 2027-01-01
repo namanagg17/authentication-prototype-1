@@ -4,11 +4,17 @@ Description: One small server for the OpenID Connect provider, with backups, ala
 Parameters:
   Domain:
     Type: String
-    Description: Your domain, such as example.com. The provider runs at auth.<domain>.
+    Description: Your domain, such as example.com or name.duckdns.org. The provider runs at auth.<domain>.
     AllowedPattern: "[a-z0-9.-]+\\.[a-z]+"
   AlertEmail:
     Type: String
     Description: Receives budget and security alerts.
+  EmailFrom:
+    Type: String
+    Description: The mailbox that sends sign-in codes. Its password is the /oidc/smtp-password parameter.
+  SmtpHost:
+    Type: String
+    Default: smtp.gmail.com
   ContactEmail:
     Type: String
     Description: Public. Shown on the privacy page.
@@ -112,7 +118,8 @@ Resources:
           cat > /opt/oidc/config.env <<'ENV'
           DOMAIN=${Domain}
           AWS_REGION=${AWS::Region}
-          EMAIL_FROM=no-reply@${Domain}
+          EMAIL_FROM=${EmailFrom}
+          SMTP_HOST=${SmtpHost}
           CONTACT_EMAIL=${ContactEmail}
           BACKUP_BUCKET=${BackupBucket}
           ENV
@@ -148,10 +155,6 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/oidc/*
-              - Effect: Allow
-                Action: ses:SendEmail
-                Resource: "*"
-                Condition: { StringEquals: { "ses:FromAddress": !Sub "no-reply@${Domain}" } }
               # Can add backups, but not read or delete them.
               - Effect: Allow
                 Action: s3:PutObject
@@ -200,10 +203,6 @@ Resources:
       LifecycleConfiguration:
         # The privacy page promises 14 days.
         Rules: [{ Id: expire, Status: Enabled, ExpirationInDays: 14 }]
-
-  EmailIdentity:
-    Type: AWS::SES::EmailIdentity
-    Properties: { EmailIdentity: !Ref Domain }
 
   # GitHub signs in with its own short-lived tokens, so no AWS keys are stored there.
   GitHubProvider:
@@ -357,9 +356,6 @@ Outputs:
   ServerAddress:
     Description: Point auth, demo-a and demo-b on your domain at this address (A records).
     Value: !Ref Address
-  DkimRecord1: { Value: !Sub "${EmailIdentity.DkimDNSTokenName1} CNAME ${EmailIdentity.DkimDNSTokenValue1}" }
-  DkimRecord2: { Value: !Sub "${EmailIdentity.DkimDNSTokenName2} CNAME ${EmailIdentity.DkimDNSTokenValue2}" }
-  DkimRecord3: { Value: !Sub "${EmailIdentity.DkimDNSTokenName3} CNAME ${EmailIdentity.DkimDNSTokenValue3}" }
   DeployRoleArn: { Description: GitHub variable AWS_DEPLOY_ROLE, Value: !GetAtt DeployRole.Arn }
   RepositoryUri: { Description: GitHub variable ECR_REPOSITORY, Value: !GetAtt Repository.RepositoryUri }
   InstanceId: { Description: GitHub variable EC2_INSTANCE, Value: !Ref Server }

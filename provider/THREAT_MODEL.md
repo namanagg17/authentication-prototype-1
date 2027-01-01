@@ -23,7 +23,7 @@ What this service protects: the ability to sign in as someone, in every connecte
 - **A thief inside the 10-second grace window.** They get one 60-second access token and no refresh token.
 - **A thief who refreshes before the app does.** They hold the newest token until the app's next refresh, which then cancels the family.
 - **Access tokens after revocation.** Apps that only check the signature accept them for up to 5 minutes.
-- **A stolen email account.** Whoever reads the email can sign in.
+- **A stolen email account.** Whoever reads the email can sign in. That includes the mailbox that sends the codes: its Sent folder holds them, so it is used for nothing else.
 - **A phished emailed code.** A fake page can ask for the code, but must relay it through the browser session that requested it.
 - **Locking someone out.** Knowing an address is enough to use up its codes. Passkeys still work.
 - **A compromised server.** Root on the server can read the signing keys, and every container on it can use the server's AWS role.
@@ -36,4 +36,5 @@ What this service protects: the ability to sign in as someone, in every connecte
 |---|---|
 | Replay alarm | Find the `grant_id` in `security_events`. The family is already cancelled. |
 | Signing key leaked | Add and activate a new key, then set the old key's `retired_at` to two days ago so it is no longer published. |
+| Sending mailbox's password leaked | Revoke the app password in the Google account, create a new one, replace `/oidc/smtp-password` and deploy again. |
 | Database leaked | Tell users. Cancel all sessions and grants, and register new client secrets. |

@@ -61,7 +61,7 @@ flowchart LR
         App --> DB[(PostgreSQL)]
     end
     App --> SSM[Parameter Store, signing keys]
-    App --> SES[SES, emailed codes]
+    App --> Mail[Gmail over SMTP, emailed codes]
     DB --> S3[S3, nightly backup]
 ```
 
@@ -70,6 +70,7 @@ flowchart LR
 - A revoked user can keep using an access token for up to 5 minutes in apps that only check its signature. `/userinfo` refuses it immediately.
 - If the server is down, nobody can sign in or refresh. Apps keep working until their access tokens run out, at most 5 minutes.
 - Someone who knows your email address can use up its hourly codes. Passkeys still work then.
+- Codes are sent from a Gmail account, which allows about 500 emails a day. After that, only passkeys work until the next day.
 - Only apps with a server can use it. There is no support for browser-only or mobile apps, which can't keep a secret.
 
 More in the [threat model](THREAT_MODEL.md).

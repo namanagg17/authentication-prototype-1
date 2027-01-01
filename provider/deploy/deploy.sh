@@ -5,7 +5,7 @@ set -euo pipefail
 image="${1:?Usage: deploy.sh IMAGE}"
 root=/opt/oidc
 new="$root/releases/${image##*:}"
-# DOMAIN, AWS_REGION, EMAIL_FROM, CONTACT_EMAIL and BACKUP_BUCKET, written by infra/aws.yml
+# DOMAIN, AWS_REGION, EMAIL_FROM, SMTP_HOST, CONTACT_EMAIL and BACKUP_BUCKET, written by infra/aws.yml
 set -a
 # shellcheck source=/dev/null
 . "$root/config.env"
@@ -32,12 +32,14 @@ db_admin="$(secret db-admin-password)"
 db_app="$(secret db-app-password)"
 demo_a="$(secret demo-a-secret)"
 demo_b="$(secret demo-b-secret)"
+smtp_password="$(secret smtp-password)"
 cat "$root/config.env" - > "$new/.env" <<ENV
 IMAGE=$image
 DB_ADMIN_PASSWORD=$db_admin
 DB_APP_PASSWORD=$db_app
 DEMO_A_SECRET=$demo_a
 DEMO_B_SECRET=$demo_b
+SMTP_PASSWORD=$smtp_password
 ENV
 
 previous="$(readlink "$root/current" || true)"

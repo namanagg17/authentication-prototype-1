@@ -90,6 +90,7 @@ export function privacyPage(contact: string | undefined): string {
 <li>The public half of your passkeys. Your fingerprint or face never leaves your device.</li>
 <li>Security logs with IP addresses, such as sign-ins and blocked attempts. They are deleted after 90 days.</li>
 </ul>
+<p>Sign-in codes go through an outside email provider, which sees your address and the message.</p>
 <h2>What is not done with it</h2>
 <p>No ads, no tracking and no selling. Apps you sign in to receive your user ID, and your name and email if they ask for them.</p>
 <h2>Deleting it</h2>

@@ -12,12 +12,10 @@ services:
     environment:
       ISSUER: https://op.test:9443
       TRUST_PROXY_HOPS: 1
-      # The run script stands in for Amazon SES and reads the sign-in codes.
+      # The run script is the mail server and reads the sign-in codes.
       EMAIL_FROM: no-reply@op.test
-      AWS_ENDPOINT_URL_SESV2: http://host.docker.internal:9444
-      AWS_REGION: us-east-1
-      AWS_ACCESS_KEY_ID: unused
-      AWS_SECRET_ACCESS_KEY: unused
+      SMTP_HOST: host.docker.internal
+      SMTP_PORT: 9444
     extra_hosts: ["host.docker.internal:host-gateway"]
 
   # The suite only accepts https addresses.

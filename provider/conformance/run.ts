@@ -3,11 +3,11 @@
  * results. Pass test names to run only those: npm run conformance -- oidcc-server
  */
 import { mkdir, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { chromium, request, type APIRequestContext, type BrowserContext, type Page } from 'playwright-core';
 import { z } from 'zod';
 import { saveClient } from '../src/clients.js';
 import { createPool } from '../src/db.js';
+import { startMailServer } from '../tests/support/mail-server.js';
 
 const SUITE = 'https://localhost:8443/api/';
 const OP = 'https://op.test:9443';
@@ -33,9 +33,6 @@ const logSchema = z.array(
     img: z.string().nullish(),
   }),
 );
-const sesEmail = z.object({
-  Content: z.object({ Simple: z.object({ Subject: z.object({ Data: z.string() }) }) }),
-});
 
 interface Outcome {
   readonly test: string;
@@ -45,33 +42,20 @@ interface Outcome {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Stands in for Amazon SES and keeps the codes it is asked to send. */
-function startMailCatcher() {
-  const codes: string[] = [];
-  const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (chunk: Buffer) => (body += chunk.toString()));
-    req.on('end', () => {
-      const subject = sesEmail.parse(JSON.parse(body)).Content.Simple.Subject.Data;
-      codes.push(/\d{6}/.exec(subject)?.[0] ?? '');
-      res.setHeader('Content-Type', 'application/json').end('{"MessageId":"local"}');
-    });
-  });
-  server.listen(MAIL_PORT, process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1');
-  return {
-    async nextCode(): Promise<string> {
-      for (let i = 0; i < 40; i += 1) {
-        const code = codes.shift();
-        if (code) return code;
-        await sleep(POLL_MS);
-      }
-      throw new Error('No sign-in code arrived');
-    },
-    close: () => server.close(),
-  };
+const mail = await startMailServer(
+  {},
+  { port: MAIL_PORT, host: process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1' },
+);
+
+async function nextCode(): Promise<string> {
+  for (let i = 0; i < 40; i += 1) {
+    const message = mail.messages.shift();
+    if (message) return /^Subject: (\d{6})/m.exec(message)?.[1] ?? '';
+    await sleep(POLL_MS);
+  }
+  throw new Error('No sign-in code arrived');
 }
 
-const mail = startMailCatcher();
 const db = createPool(
   `postgres://oidc:${process.env.POSTGRES_PASSWORD ?? 'localdev'}@127.0.0.1:5433/oidc`,
 );
@@ -107,7 +91,7 @@ async function visit(testId: string, context: BrowserContext, url: string): Prom
   if (page.url().startsWith(`${OP}/login`)) {
     await page.getByLabel('Email address').fill(TEST_USER);
     await page.getByRole('button', { name: 'Email me a code' }).click();
-    await page.getByLabel('Code').fill(await mail.nextCode());
+    await page.getByLabel('Code').fill(await nextCode());
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL((current) => !current.href.startsWith(`${OP}/login`));
   }
@@ -193,6 +177,5 @@ try {
   for (const { plan, url, outcomes } of plans) console.log(`${plan}: ${outcomes.length} tests, details at ${url}`);
   process.exitCode = bad.length > 0 ? 1 : 0;
 } finally {
-  await Promise.all([browser.close(), api.dispose(), db.end()]);
-  mail.close();
+  await Promise.all([browser.close(), api.dispose(), db.end(), mail.close()]);
 }

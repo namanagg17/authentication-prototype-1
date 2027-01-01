@@ -60,6 +60,8 @@ services:
       TRUST_PROXY_HOPS: 1
       SIGNING_KEYS_PARAMETER: ${SIGNING_KEYS_PARAMETER:-/oidc/signing-keys}
       EMAIL_FROM: ${EMAIL_FROM:?}
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
       CONTACT_EMAIL: ${CONTACT_EMAIL:?}
       AWS_REGION: ${AWS_REGION:?}
     depends_on:
