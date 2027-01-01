@@ -18,12 +18,14 @@ To run one test, add its name: `npm run conformance -- oidcc-server`. The suite'
 
 ## Results
 
-Suite v5.3.6, 30 December 2026, run locally:
+The live site, on certification.openid.net with suite v5.3.7, 1 January 2027. Local runs give the same numbers.
 
 | Plan | Passed | Warning | Review | Skipped | Failed |
 |---|---|---|---|---|---|
 | Basic OP | 24 | 3 | 4 | 4 | 0 |
 | Config OP | 1 | 0 | 0 | 0 | 0 |
+
+![The official results page: 24 passed, 3 warnings, 4 for review, 4 skipped](official-results.jpg)
 
 **Warnings** are about optional features:
 
@@ -37,7 +39,7 @@ Suite v5.3.6, 30 December 2026, run locally:
 
 **Skipped** tests cover the `address` and `phone` scopes and request objects, which discovery doesn't offer.
 
-## The official run
+## Repeat the official run
 
 Needs the deployed site.
 
@@ -48,6 +50,6 @@ Needs the deployed site.
 read -rs CONFORMANCE_TOKEN && export CONFORMANCE_TOKEN && AWS_REGION=ap-south-1 ISSUER=https://auth.example.com EC2_INSTANCE=i-... npm run conformance -- --official
 ```
 
-It creates three test clients and a test account on the live site, signs in with a passkey made for the run, and removes all of them at the end. If it is interrupted, the next run removes them. It takes at least 10 minutes, because it waits whenever it reaches the live sign-in limit.
+It creates three test clients and a test account on the live site, signs in with a passkey made for the run, and removes all of them at the end. If it is interrupted, the next run removes them. It takes about 10 minutes, because it waits whenever it reaches the live sign-in limit.
 
 Passing means the service "passes the conformance tests". It is not "OpenID Certified", which is a separate paid submission.

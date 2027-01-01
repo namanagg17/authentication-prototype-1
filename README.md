@@ -1,6 +1,6 @@
 # Unified Authentication System (Prototype 1)
 
-> **The new version is in [`provider/`](provider/):** a standard OpenID Connect provider in TypeScript, built from this prototype's lessons. It passes the OpenID Foundation's Basic OP conformance tests locally, and has passkeys and a stolen-token demo.
+> **The new version is in [`provider/`](provider/):** a standard OpenID Connect provider in TypeScript, built from this prototype's lessons. It runs at https://auth.rekeyed.duckdns.org, passes the OpenID Foundation's Basic OP conformance tests, and has passkeys and a [stolen-token demo](https://auth.rekeyed.duckdns.org/demo).
 
 ## Overview
 

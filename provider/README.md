@@ -52,7 +52,7 @@ Each family of tokens has one database row. Rotation, replay and sign-out all lo
 
 ## Conformance
 
-It passes the OpenID Foundation's Basic OP and Config OP test plans, run locally with suite v5.3.6 on 30 December 2026. The official run on certification.openid.net hasn't been done yet. Results and warnings: [conformance/README.md](conformance/README.md).
+The live site passes the OpenID Foundation's Basic OP and Config OP conformance tests, run on certification.openid.net on 1 January 2027: 36 tests, none failed. GitHub Actions repeats them on every change. Results and warnings: [conformance/README.md](conformance/README.md).
 
 ## Architecture
 

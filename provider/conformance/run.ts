@@ -71,14 +71,15 @@ async function fillPlaceholders(testId: string, page: Page): Promise<void> {
 async function visit(testId: string, context: BrowserContext, url: string): Promise<void> {
   await call('post', `runner/browser/${testId}/visit`, { params: { url } });
   const page = await context.newPage();
-  await page.goto(url);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
   if (page.url().startsWith(target.provider)) await fillPlaceholders(testId, page);
   if (page.url().startsWith(loginUrl)) {
     await target.signIn(page);
-    await page.waitForURL((current) => !current.href.startsWith(loginUrl));
+    // The suite's own page can take long to load fully, and only its script matters here.
+    await page.waitForURL((current) => !current.href.startsWith(loginUrl), { waitUntil: 'commit' });
   }
   if (page.url().startsWith(target.callback)) {
-    await page.locator('#submission_complete').waitFor({ state: 'attached', timeout: 15_000 });
+    await page.locator('#submission_complete').waitFor({ state: 'attached', timeout: 30_000 });
   }
   await page.close();
 }
@@ -126,9 +127,16 @@ async function runPlan(planName: string, variant: object, config: object) {
   const outcomes: Outcome[] = [];
   for (const { testModule, variant: moduleVariant } of plan.modules) {
     if (only.length > 0 && !only.includes(testModule)) continue;
-    const outcome = await runTest(plan.id, testModule, moduleVariant).catch(
-      (error: unknown): Outcome => ({ test: testModule, result: 'ERROR', notes: [String(error)] }),
-    );
+    const attempt = () =>
+      runTest(plan.id, testModule, moduleVariant).catch(
+        (error: unknown): Outcome => ({ test: testModule, result: 'ERROR', notes: [String(error)] }),
+      );
+    let outcome = await attempt();
+    // An error means this script or the network broke. A failed test is never repeated.
+    if (outcome.result === 'ERROR') {
+      console.log(`Repeating ${testModule}: ${outcome.notes.join(' ')}`);
+      outcome = await attempt();
+    }
     outcomes.push(outcome);
     console.log([`${outcome.result.padEnd(8)} ${testModule}`, ...outcome.notes].join('\n           '));
   }
