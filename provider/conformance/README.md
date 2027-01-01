@@ -41,8 +41,13 @@ Suite v5.3.6, 30 December 2026, run locally:
 
 Needs the deployed site.
 
-1. Register three clients: two for `client_secret_basic` and one for `client_secret_post`. Use `--no-pkce` and the redirect address `https://www.certification.openid.net/test/a/<ALIAS>/callback`.
-2. Run the Basic OP and Config OP plans at https://www.certification.openid.net with those clients.
-3. Save the results page, then delete the three clients. The logs can contain their secrets.
+1. Sign in at https://www.certification.openid.net and create a temporary token on its Tokens page.
+2. Sign in to AWS, then run this. Paste the token when it waits for input; nothing is shown.
+
+```bash
+read -rs CONFORMANCE_TOKEN && export CONFORMANCE_TOKEN && AWS_REGION=ap-south-1 ISSUER=https://auth.example.com EC2_INSTANCE=i-... npm run conformance -- --official
+```
+
+It creates three test clients and a test account on the live site, signs in with a passkey made for the run, and removes all of them at the end. If it is interrupted, the next run removes them. It takes at least 10 minutes, because it waits whenever it reaches the live sign-in limit.
 
 Passing means the service "passes the conformance tests". It is not "OpenID Certified", which is a separate paid submission.

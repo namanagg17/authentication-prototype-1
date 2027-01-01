@@ -1,21 +1,17 @@
 /**
  * Runs the Basic OP and Config OP plans with a real, headless Chrome, and saves the
  * results. Pass test names to run only those: npm run conformance -- oidcc-server
+ * Runs locally, or with --official on the OpenID Foundation's site against the live provider.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
 import { chromium, request, type APIRequestContext, type BrowserContext, type Page } from 'playwright-core';
 import { z } from 'zod';
-import { saveClient } from '../src/clients.js';
-import { createPool } from '../src/db.js';
-import { startMailServer } from '../tests/support/mail-server.js';
+import { localTarget } from './local.js';
+import { officialTarget } from './official.js';
+import { sleep, TEST_USER, type ClientId } from './target.js';
 
-const SUITE = 'https://localhost:8443/api/';
-const OP = 'https://op.test:9443';
-const ALIAS = 'oidc-provider';
-const CALLBACK = `https://localhost.emobix.co.uk:8443/test/a/${ALIAS}/callback`;
-const TEST_USER = 'conformance@example.com';
 const RESULTS_DIR = new URL('./results/', import.meta.url);
-const MAIL_PORT = 9444;
 const TEST_TIMEOUT_MS = 120_000;
 const POLL_MS = 250;
 
@@ -40,30 +36,19 @@ interface Outcome {
   readonly notes: readonly string[];
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const mail = await startMailServer(
-  {},
-  { port: MAIL_PORT, host: process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1' },
-);
-
-async function nextCode(): Promise<string> {
-  for (let i = 0; i < 40; i += 1) {
-    const message = mail.messages.shift();
-    if (message) return /^Subject: (\d{6})/m.exec(message)?.[1] ?? '';
-    await sleep(POLL_MS);
-  }
-  throw new Error('No sign-in code arrived');
-}
-
-const db = createPool(
-  `postgres://oidc:${process.env.POSTGRES_PASSWORD ?? 'localdev'}@127.0.0.1:5433/oidc`,
-);
-const api: APIRequestContext = await request.newContext({ baseURL: SUITE, ignoreHTTPSErrors: true });
-const browser = await chromium.launch({
-  channel: 'chrome',
-  args: ['--host-resolver-rules=MAP op.test 127.0.0.1, MAP localhost.emobix.co.uk 127.0.0.1'],
+const { values: flags, positionals: only } = parseArgs({
+  options: { official: { type: 'boolean', default: false } },
+  allowPositionals: true,
 });
+const target = await (flags.official ? officialTarget() : localTarget());
+const loginUrl = `${target.provider}/login`;
+const api: APIRequestContext = await request.newContext({
+  baseURL: target.api,
+  // Only the local suite has a self-signed certificate.
+  ignoreHTTPSErrors: !flags.official,
+  extraHTTPHeaders: { ...target.suiteHeaders },
+});
+const browser = await chromium.launch({ channel: 'chrome', args: [...(target.browserArgs ?? [])] });
 
 async function call(method: 'get' | 'post', path: string, options: object = {}): Promise<unknown> {
   const response = await api[method](path, options);
@@ -87,27 +72,24 @@ async function visit(testId: string, context: BrowserContext, url: string): Prom
   await call('post', `runner/browser/${testId}/visit`, { params: { url } });
   const page = await context.newPage();
   await page.goto(url);
-  if (page.url().startsWith(OP)) await fillPlaceholders(testId, page);
-  if (page.url().startsWith(`${OP}/login`)) {
-    await page.getByLabel('Email address').fill(TEST_USER);
-    await page.getByRole('button', { name: 'Email me a code' }).click();
-    await page.getByLabel('Code').fill(await nextCode());
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL((current) => !current.href.startsWith(`${OP}/login`));
+  if (page.url().startsWith(target.provider)) await fillPlaceholders(testId, page);
+  if (page.url().startsWith(loginUrl)) {
+    await target.signIn(page);
+    await page.waitForURL((current) => !current.href.startsWith(loginUrl));
   }
-  if (page.url().startsWith(CALLBACK)) {
+  if (page.url().startsWith(target.callback)) {
     await page.locator('#submission_complete').waitFor({ state: 'attached', timeout: 15_000 });
   }
   await page.close();
 }
 
 async function runTest(planId: string, name: string, variant: unknown): Promise<Outcome> {
-  await db.query('DELETE FROM rate_limits');
+  await target.beforeTest();
   const { id } = z.object({ id: z.string() }).parse(
     await call('post', 'runner', { params: { test: name, plan: planId, variant: JSON.stringify(variant ?? {}) } }),
   );
   // Some tests need a browser that has never signed in, so each one gets its own.
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const context = await browser.newContext({ ignoreHTTPSErrors: !flags.official });
   const deadline = Date.now() + TEST_TIMEOUT_MS;
   const seen = new Set<string>();
   let info = infoSchema.parse(await call('get', `info/${id}`));
@@ -134,7 +116,7 @@ async function runTest(planId: string, name: string, variant: unknown): Promise<
   return { test: name, result, notes };
 }
 
-async function runPlan(planName: string, variant: object, config: object, only: readonly string[]) {
+async function runPlan(planName: string, variant: object, config: object) {
   const plan = planSchema.parse(
     await call('post', 'plan', {
       params: { planName, variant: JSON.stringify(variant) },
@@ -150,32 +132,32 @@ async function runPlan(planName: string, variant: object, config: object, only: 
     outcomes.push(outcome);
     console.log([`${outcome.result.padEnd(8)} ${testModule}`, ...outcome.notes].join('\n           '));
   }
-  return { plan: planName, url: `https://localhost.emobix.co.uk:8443/plan-detail.html?plan=${plan.id}`, outcomes };
+  return { plan: planName, url: `${target.suite}plan-detail.html?plan=${plan.id}`, outcomes };
 }
 
 try {
-  const only = process.argv.slice(2);
-  const client = (id: string) => ({ id, name: id, redirectUris: [CALLBACK], requirePkce: false });
-  const [first, second, post] = await Promise.all(
-    ['conformance-1', 'conformance-2', 'conformance-post'].map((id) => saveClient(db, client(id))),
-  );
+  await call('get', 'currentuser');
+  const client = (id: ClientId) => ({ client_id: id, client_secret: target.secrets[id] });
   const config = {
-    alias: ALIAS,
-    description: 'Local run',
-    server: { discoveryUrl: `${OP}/.well-known/openid-configuration`, login_hint: TEST_USER },
-    client: { client_id: 'conformance-1', client_secret: first },
-    client2: { client_id: 'conformance-2', client_secret: second },
-    client_secret_post: { client_id: 'conformance-post', client_secret: post },
+    alias: target.alias,
+    description: target.description,
+    server: {
+      discoveryUrl: `${target.provider}/.well-known/openid-configuration`,
+      login_hint: TEST_USER,
+    },
+    client: client('conformance-1'),
+    client2: client('conformance-2'),
+    client_secret_post: client('conformance-post'),
   };
   const plans = [
-    await runPlan('oidcc-basic-certification-test-plan', { server_metadata: 'discovery', client_registration: 'static_client' }, config, only),
-    await runPlan('oidcc-config-certification-test-plan', {}, config, only),
+    await runPlan('oidcc-basic-certification-test-plan', { server_metadata: 'discovery', client_registration: 'static_client' }, config),
+    await runPlan('oidcc-config-certification-test-plan', {}, config),
   ];
   await mkdir(RESULTS_DIR, { recursive: true });
-  await writeFile(new URL('latest.json', RESULTS_DIR), `${JSON.stringify(plans, null, 2)}\n`);
+  await writeFile(new URL(flags.official ? 'official.json' : 'latest.json', RESULTS_DIR), `${JSON.stringify(plans, null, 2)}\n`);
   const bad = plans.flatMap(({ outcomes }) => outcomes).filter(({ result }) => !['PASSED', 'WARNING', 'REVIEW', 'SKIPPED'].includes(result));
   for (const { plan, url, outcomes } of plans) console.log(`${plan}: ${outcomes.length} tests, details at ${url}`);
   process.exitCode = bad.length > 0 ? 1 : 0;
 } finally {
-  await Promise.all([browser.close(), api.dispose(), db.end(), mail.close()]);
+  await Promise.all([browser.close(), api.dispose(), target.close()]);
 }
