@@ -1,10 +1,10 @@
-# OpenID Connect provider
+# Rekeyed: an OpenID Connect provider
 
 The service behind a "Sign in with ..." button. Apps send people here to sign in, and get back a signed ID token and a refresh token that can't be quietly stolen.
 
 TypeScript, Express and PostgreSQL. The protocol code is written from the standards. Cryptography comes from [`jose`](https://github.com/panva/jose) and [SimpleWebAuthn](https://simplewebauthn.dev).
 
-**Status:** works locally and in CI. Not deployed yet. "OIDC Provider" is a placeholder name.
+**Status:** works locally and in CI. Not deployed yet.
 
 ## Try it
 

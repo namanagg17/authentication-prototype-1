@@ -1,6 +1,6 @@
 import { html, type Html } from './html.js';
 
-export const SERVICE_NAME = 'OIDC Provider';
+export const SERVICE_NAME = 'Rekeyed';
 
 interface PageOptions {
   readonly script?: string;
