@@ -4,9 +4,14 @@ The service behind a "Sign in with ..." button. Apps send people here to sign in
 
 TypeScript, Express and PostgreSQL. The protocol code is written from the standards. Cryptography comes from [`jose`](https://github.com/panva/jose) and [SimpleWebAuthn](https://simplewebauthn.dev).
 
-**Status:** works locally and in CI. Not deployed yet.
+**Live:** https://auth.rekeyed.duckdns.org, on AWS. Every push to `main` is tested and then deployed.
 
 ## Try it
+
+- **[Replay a stolen token](https://auth.rekeyed.duckdns.org/demo):** play both the app and the thief, and watch the session get shut down. No account needed.
+- **Single sign-on:** sign in to [demo app A](https://demo-a.rekeyed.duckdns.org), then open [demo app B](https://demo-b.rekeyed.duckdns.org). The second one doesn't ask.
+
+## Run it yourself
 
 Needs Docker.
 
@@ -15,8 +20,7 @@ cp .env.example .env
 docker compose --profile demo up --build --wait app demo-a demo-b
 ```
 
-- **Replay a stolen token:** open http://localhost:3000/demo and play both the app and the thief.
-- **Single sign-on:** sign in at http://localhost:3001, then at http://localhost:3002. The second one doesn't ask. Codes aren't emailed locally; read them with `docker compose logs app`.
+The provider is at http://localhost:3000, and the demo apps are at http://localhost:3001 and http://localhost:3002. Codes aren't emailed locally; read them with `docker compose logs app`.
 
 ## What it does
 
@@ -48,7 +52,7 @@ Each family of tokens has one database row. Rotation, replay and sign-out all lo
 
 ## Conformance
 
-It passes the OpenID Foundation's Basic OP and Config OP test plans, run locally with suite v5.3.6 on 30 December 2026. The official run on certification.openid.net needs a public address and hasn't been done. Results and warnings: [conformance/README.md](conformance/README.md).
+It passes the OpenID Foundation's Basic OP and Config OP test plans, run locally with suite v5.3.6 on 30 December 2026. The official run on certification.openid.net hasn't been done yet. Results and warnings: [conformance/README.md](conformance/README.md).
 
 ## Architecture
 

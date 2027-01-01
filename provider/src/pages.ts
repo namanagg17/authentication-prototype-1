@@ -15,6 +15,7 @@ export function page(title: string, body: Html, options: PageOptions = {}): stri
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · ${SERVICE_NAME}</title>
+<link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css">
 ${options.passkeys ? html`<script defer src="/static/vendor/index.umd.min.js"></script>
 <script type="module" src="/static/passkeys.js"></script>` : undefined}

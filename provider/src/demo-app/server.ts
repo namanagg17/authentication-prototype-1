@@ -129,7 +129,7 @@ async function currentSession(id: string | undefined): Promise<AppSession | unde
 function page(body: ReturnType<typeof html>): string {
   return html`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${env.APP_NAME}</title>
-<link rel="stylesheet" href="/style.css"></head><body><main><h1>${env.APP_NAME}</h1>${body}</main></body></html>`.value;
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head><body><main><h1>${env.APP_NAME}</h1>${body}</main></body></html>`.value;
 }
 
 const app = express();
@@ -141,6 +141,10 @@ app.use(
 );
 app.get('/style.css', (_req, res) => {
   res.sendFile('style.css', { root: 'public' });
+});
+
+app.get('/icon.svg', (_req, res) => {
+  res.sendFile('icon.svg', { root: 'public' });
 });
 
 app.get('/', async (req, res) => {
