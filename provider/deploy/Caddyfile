@@ -4,7 +4,10 @@
 	request_body {
 		max_size 100KB
 	}
-	reverse_proxy {args[0]}:3000
+	reverse_proxy {args[0]}:3000 {
+		# During a deploy, requests wait for the new version instead of failing.
+		lb_try_duration 20s
+	}
 }
 
 auth.{$DOMAIN} {

@@ -25,7 +25,7 @@ services:
     image: caddy:2-alpine
     ports: ["80:80", "443:443", "443:443/udp"]
     environment: { DOMAIN: "${DOMAIN:?}" }
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    volumes: ["${SHARED_DIR:-.}/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
     depends_on:
       app: { condition: service_healthy }
 
@@ -38,12 +38,14 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
     volumes:
       - db-data:/var/lib/postgresql
-      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+      - ${SHARED_DIR:-.}/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oidc_app", "-d", "oidc"]
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 30s
+      start_interval: 1s
 
   migrate:
     <<: *app
@@ -71,6 +73,8 @@ services:
       interval: 10s
       timeout: 6s
       retries: 6
+      start_period: 30s
+      start_interval: 1s
 
   register-demos:
     <<: *app

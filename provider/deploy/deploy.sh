@@ -5,6 +5,8 @@ set -euo pipefail
 image="${1:?Usage: deploy.sh IMAGE}"
 root=/opt/oidc
 new="$root/releases/${image##*:}"
+# Same path for every release. Otherwise Docker would also replace Caddy and the database each time.
+shared="$root/shared"
 # DOMAIN, AWS_REGION, EMAIL_FROM, SMTP_HOST, CONTACT_EMAIL and BACKUP_BUCKET, written by infra/aws.yml
 set -a
 # shellcheck source=/dev/null
@@ -40,12 +42,22 @@ DB_APP_PASSWORD=$db_app
 DEMO_A_SECRET=$demo_a
 DEMO_B_SECRET=$demo_b
 SMTP_PASSWORD=$smtp_password
+SHARED_DIR=$shared
 ENV
+
+start() {
+  mkdir -p "$shared" &&
+    cp "$1/Caddyfile" "$1/init-db.sh" "$shared/" &&
+    chmod 644 "$shared/Caddyfile" && chmod 755 "$shared/init-db.sh" &&
+    cd "$1" &&
+    docker compose up --detach --wait --remove-orphans caddy app demo-a demo-b &&
+    docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+}
 
 previous="$(readlink "$root/current" || true)"
 if [ -n "$previous" ]; then "$previous/backup.sh"; fi
 
-if (cd "$new" && docker compose up --detach --wait --remove-orphans caddy app demo-a demo-b); then
+if (start "$new"); then
   ln -sfn "$new" "$root/current"
   docker image prune --all --force --filter 'until=168h' > /dev/null
   echo "Deployed $image"
@@ -56,6 +68,6 @@ fi
 if [ -n "$previous" ]; then
   echo "Not healthy. Starting the previous version again."
   # Works because migrations must stay compatible with the version before them.
-  (cd "$previous" && docker compose up --detach --wait --remove-orphans caddy app demo-a demo-b)
+  (start "$previous")
 fi
 exit 1
