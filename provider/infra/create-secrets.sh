@@ -4,16 +4,18 @@
 # terminal: it asks for the password of the mailbox that sends sign-in codes.
 set -euo pipefail
 
+# The AWS CLI can't read a parameter from a pipe. mktemp makes files only you can read.
+file=$(mktemp)
+trap 'rm -f "$file"' EXIT
+
 put() {
+  tr -d '\r\n' > "$file"
   if aws ssm get-parameter --name "/oidc/$1" --query Parameter.Name --output text > /dev/null 2>&1; then
     echo "/oidc/$1 already exists, kept"
     return
   fi
-  node -e '
-    const value = require("node:fs").readFileSync(0, "utf8").trim();
-    if (!value) process.exit(1);
-    console.log(JSON.stringify({ Name: process.argv[1], Type: "SecureString", Value: value }));
-  ' "/oidc/$1" | aws ssm put-parameter --cli-input-json file:///dev/stdin > /dev/null
+  [ -s "$file" ] || { echo "/oidc/$1 is empty, not created" >&2; exit 1; }
+  aws ssm put-parameter --name "/oidc/$1" --type SecureString --value "file://$file" > /dev/null
   echo "/oidc/$1 created"
 }
 
